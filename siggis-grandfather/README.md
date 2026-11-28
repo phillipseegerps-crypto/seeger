@@ -5,11 +5,11 @@ Status: **Phase 1 – Gerüst** (Plugin lädt, gibt Stille aus).
 
 ## Build (Windows, MSVC)
 
-Voraussetzungen: Visual Studio 2022 (Workload „Desktopentwicklung mit C++“), CMake ≥ 3.25, Git.
+Voraussetzungen: Visual Studio 2022 oder neuer (Workload „Desktopentwicklung mit C++“), CMake ≥ 3.25, Git.
 
 ```powershell
 cd siggis-grandfather
-cmake -B build -G "Visual Studio 17 2022" -A x64
+cmake -B build -A x64   # nimmt die neueste installierte VS-Version
 cmake --build build --config Release --parallel
 ```
 
