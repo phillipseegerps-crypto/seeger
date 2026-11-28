@@ -27,8 +27,15 @@ jobs:
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pv
-          ./pv/pluginval.exe --strictness-level 10 --validate-in-process "build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3"
+          ./pv/pluginval.exe --strictness-level 10 --verbose --output-dir pv-log "build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3"
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: pluginval-Log hochladen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pluginval-log
+          path: siggis-grandfather/pv-log/
 
       - uses: actions/upload-artifact@v7
         with:
