@@ -67,6 +67,11 @@ public:
     /** Fuer die GUI: aktueller Gate-Zustand und LFO-Wert (LED-Anzeigen). */
     std::atomic<float> uiLfoValue { 0.0f }, uiEnvValue { 0.0f };
     std::atomic<bool> uiGate { false };
+    std::atomic<int> uiSeqStep { -1 };
+
+    /** GUI-Skalierung (1.0 .. 2.0), wird im State gespeichert. Nur Message-Thread. */
+    float getUiScale() const { return (float) apvts.state.getProperty ("uiScale", 1.0f); }
+    void setUiScale (float s) { apvts.state.setProperty ("uiScale", juce::jlimit (1.0f, 2.0f, s), nullptr); }
 
 private:
     void timerCallback() override;

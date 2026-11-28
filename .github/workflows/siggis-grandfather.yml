@@ -31,6 +31,14 @@ jobs:
           ./pv/pluginval.exe --strictness-level 10 --verbose --output-dir pv-log "build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3"
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      - name: Absturzdiagnose (Windows-Ereignisprotokoll)
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2 } -MaxEvents 10 -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -in @('Application Error', 'Windows Error Reporting', '.NET Runtime') } |
+            Format-List TimeCreated, ProviderName, Message
+
       - name: pluginval-Log hochladen
         if: always()
         uses: actions/upload-artifact@v7

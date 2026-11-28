@@ -47,7 +47,11 @@ set(SG_SOURCES
     src/dsp/SynthEngine.cpp
     src/Presets.cpp
     src/PluginProcessor.cpp
-    src/PluginEditor.cpp)
+    src/PluginEditor.cpp
+    src/gui/Lettering.cpp
+    src/gui/Controls.cpp
+    src/gui/PanelBackground.cpp
+    src/gui/PresetBar.cpp)
 
 target_sources(SiggisGrandfather PRIVATE ${SG_SOURCES})
 
@@ -95,6 +99,21 @@ if(SG_BUILD_TESTS)
         juce::juce_audio_utils
         juce::juce_dsp
         Catch2::Catch2WithMain
+        juce::juce_recommended_config_flags)
+
+    # Offscreen-Renderer fuer Panel-PNGs
+    juce_add_console_app(SgRender PRODUCT_NAME "SgRender")
+    target_sources(SgRender PRIVATE ${SG_SOURCES} tools/RenderPanel.cpp)
+    target_include_directories(SgRender PRIVATE src)
+    target_compile_definitions(SgRender PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_STANDALONE_APPLICATION=1
+        JucePlugin_Name="Siggis Grandfather"
+        JucePlugin_VersionString="${PROJECT_VERSION}")
+    target_link_libraries(SgRender PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
         juce::juce_recommended_config_flags)
 
     enable_testing()
