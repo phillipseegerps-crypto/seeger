@@ -95,11 +95,11 @@ Unter Linux lassen sich alle Tests auch headless bauen (`cmake -B build -G Ninja
 | Prüfung | Ergebnis |
 |---|---|
 | Unit-Tests Linux (GCC 13) | 50/50 grün, zusätzlich komplett unter AddressSanitizer grün |
-| Unit-Tests Windows (MSVC, CI) | 51/51 grün; CPU-Benchmark Worst-Case: 2× 1,8 %, 4× 2,5 % |
+| Unit-Tests Windows (MSVC, CI) | 52/52 grün; CPU Worst-Case pro Instanz: 2× 1,1 %, 4× 1,6 %, 4× + Audio-Rate-FM 2,1 % |
 | pluginval 1.0.4, Strictness 10, Linux | SUCCESS, inkl. GUI-Tests, in- und out-of-process |
 | pluginval 1.0.4, Strictness 10, Windows-CI (MSVC) | SUCCESS inkl. GUI-Tests, Exit-Code 0 |
 | Lasttest 16 Instanzen, Windows-CI (MSVC) | bestanden |
-| CPU pro Instanz, 48 kHz / 128 Samples, ein Kern (Linux-Container) | 1× 1,1 % · 2× 1,3 % · 4× 2,0 % · 4× + Audio-Rate-FM 2,5 % |
+| CPU pro Instanz, 48 kHz / 128 Samples, ein Kern (Linux-Container) | 1× 1,0 % · 2× 1,2 % · 4× 1,6 % · 4× + Audio-Rate-FM 2,2 % |
 | Lasttest 16 Instanzen (Linux) | 1,5 % pro Instanz, 99,9-%-Blockzeit 1,6 ms von 2,67 ms Budget, alle Instanzen klingen |
 | Ableton Live | **nicht von mir getestet** (keine Windows-/Ableton-Umgebung). Checkliste unten |
 
