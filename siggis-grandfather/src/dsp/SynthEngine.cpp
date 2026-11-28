@@ -19,9 +19,10 @@ void SynthEngine::prepare (double sr, int maximumBlockSize)
     env.prepare (sr);
     lfo.prepare (sr);
     dcBlocker.prepare (sr);
+    reverb.prepare (sr);
 
     for (auto* s : { &resSm, &mix1Sm, &mix2Sm, &mixNSm, &vcaAmtSm, &volumeSm, &envAmtSm, &lfoAmtSm, &keytrackSm,
-                     &pw1Sm, &pw2Sm, &pitchDepthSm, &attenSm })
+                     &pw1Sm, &pw2Sm, &pitchDepthSm, &attenSm, &driveSm, &revMixSm })
         s->prepare (sr, 0.02f);
     cutoffLog2.prepare (sr, 0.008f);
     hpLog2.prepare (sr, 0.02f);
@@ -38,6 +39,7 @@ void SynthEngine::reset()
     env.reset();
     lfo.reset();
     dcBlocker.reset();
+    reverb.reset();
     if (os2x) os2x->reset();
     if (os4x) os4x->reset();
 
@@ -56,6 +58,9 @@ void SynthEngine::reset()
     pw2Sm.reset (params.osc2Pw);
     pitchDepthSm.reset (params.modPitch * params.modPitch * 4.0f);
     attenSm.reset (params.attenuator);
+    driveSm.reset (params.drive);
+    revMixSm.reset (params.reverbMix);
+    driveStage.setAmount (params.drive);
 
     numHeld = 0;
     attValue = multValue = lastLfo = 0.0f;
@@ -81,6 +86,9 @@ void SynthEngine::setParams (const EngineParams& p) noexcept
     pw2Sm.setTarget (p.osc2Pw);
     pitchDepthSm.setTarget (p.modPitch * p.modPitch * 4.0f);
     attenSm.setTarget (p.attenuator);
+    driveSm.setTarget (p.drive);
+    revMixSm.setTarget (p.reverbMix);
+    reverb.setParameters (p.reverbDecay, p.reverbTone);
 
     osc1.setWave (Oscillator::Wave (std::clamp (p.osc1Wave, 0, 3)));
     osc2.setWave (Oscillator::Wave (std::clamp (p.osc2Wave, 0, 3)));
@@ -237,7 +245,7 @@ SynthEngine::Controls SynthEngine::computeControls (const Frame& f, const float*
 }
 
 // ============================================================================ Rendering
-void SynthEngine::render (float* out, int numSamples) noexcept
+void SynthEngine::render (float* outL, float* outR, int numSamples) noexcept
 {
     if (pendingOsIndex != osIndex)
     {
@@ -249,10 +257,10 @@ void SynthEngine::render (float* out, int numSamples) noexcept
     resolveRouting();
 
     for (int pos = 0; pos < numSamples; pos += maxSubBlock)
-        renderSubBlock (out + pos, std::min (maxSubBlock, numSamples - pos));
+        renderSubBlock (outL + pos, outR != nullptr ? outR + pos : nullptr, std::min (maxSubBlock, numSamples - pos));
 }
 
-void SynthEngine::renderSubBlock (float* out, int n) noexcept
+void SynthEngine::renderSubBlock (float* outL, float* outR, int n) noexcept
 {
     const int factor = 1 << osIndex;
     const float fs = float (sampleRate);
@@ -293,7 +301,9 @@ void SynthEngine::renderSubBlock (float* out, int n) noexcept
 
         if (! audioRateMod)
             controls[(size_t) i] = computeControls (f, lastAudio.data(), invFsOs, fsOs);
+        driveSm.next();
     }
+    driveStage.setAmount (driveSm.current()); // Drive pro Sub-Block (<= 1.3 ms) nachgefuehrt
 
     // ---------- Stufe B: VCOs + Filter + VCA auf der Oversampling-Rate ----------
     // Die VCOs laufen mit im Oversampling: Aliasing oberhalb der Basis-Nyquist-Frequenz
@@ -319,7 +329,7 @@ void SynthEngine::renderSubBlock (float* out, int n) noexcept
         const float filterIn = vcfInSrc == int (Src::Mix) ? mix : sourceValue (vcfInSrc, f, lastAudio.data());
         float y = ladder.process (filterIn, c.g, c.k);
         y = highpass.process (y, f.gHp);
-        return y * c.vca;
+        return driveStage.process (y * c.vca); // Drive nach dem VCA, im Oversampling
     };
 
     float* data = outBuf.data();
@@ -341,8 +351,18 @@ void SynthEngine::renderSubBlock (float* out, int n) noexcept
             outBuf[(size_t) i] = voiceSample ((size_t) i);
     }
 
-    // ---------- Stufe C: Ausgang ----------
+    // ---------- Stufe C: DC-Blocker, Federhall (stereo), Lautstaerke ----------
     for (int i = 0; i < n; ++i)
-        out[i] = killDenormal (dcBlocker.process (outBuf[(size_t) i]) * volumeSm.next());
+    {
+        const float dry = dcBlocker.process (outBuf[(size_t) i]);
+        float wetL, wetR;
+        reverb.process (dry, wetL, wetR);
+        const float mix = revMixSm.next();
+        const float vol = volumeSm.next();
+        const float dryGain = 1.0f - 0.5f * mix;
+        outL[i] = killDenormal ((dry * dryGain + wetL * mix) * vol);
+        if (outR != nullptr)
+            outR[i] = killDenormal ((dry * dryGain + wetR * mix) * vol);
+    }
 }
 } // namespace sg

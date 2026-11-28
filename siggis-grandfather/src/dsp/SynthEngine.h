@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DspCommon.h"
+#include "Effects.h"
 #include "Filters.h"
 #include "Lfo.h"
 #include "Oscillator.h"
@@ -50,6 +51,9 @@ struct EngineParams
     float attenuator = 1.0f;              // -1..+1
 
     // Output
+    float drive = 0.0f;                   // 0..1
+    float reverbMix = 0.0f;               // 0..1
+    float reverbDecay = 0.5f, reverbTone = 0.5f;
     float volumeDb = -6.0f;
     int   oversamplingIndex = 1;          // 0 = 1x, 1 = 2x, 2 = 4x
 };
@@ -76,8 +80,10 @@ public:
     /** LFO-Rate direkt setzen (Host-Sync, ueberschreibt EngineParams::lfoRate bis zum naechsten setParams). */
     void setLfoRate (float hz) noexcept { params.lfoRate = hz; }
 
-    /** Rendert numSamples Mono-Samples nach out (wird ueberschrieben). */
-    void render (float* out, int numSamples) noexcept;
+    /** Rendert numSamples Samples. outR darf nullptr sein (dann nur linker Kanal). */
+    void render (float* outL, float* outR, int numSamples) noexcept;
+    /** Mono-Variante (linker Kanal), fuer Tests. */
+    void render (float* out, int numSamples) noexcept { render (out, nullptr, numSamples); }
 
     int getLatencySamples() const noexcept;
     bool isGateOpen() const noexcept { return numHeld > 0; }
@@ -100,7 +106,7 @@ private:
         float inc1, inc2, pw1, pw2, g, k, vca;
     };
 
-    void renderSubBlock (float* out, int n) noexcept;
+    void renderSubBlock (float* outL, float* outR, int n) noexcept;
     void resolveRouting() noexcept;
     bool isAudioRate (int src, int depth = 0) const noexcept;
     /** Wendet die Matrix an. audio = { osc1, osc2, noise, mix } des aktuellen Samples. */
@@ -119,13 +125,15 @@ private:
     Envelope env;
     Lfo lfo;
     DcBlocker dcBlocker;
+    Drive driveStage;
+    SpringReverb reverb;
 
     std::unique_ptr<juce::dsp::Oversampling<float>> os2x, os4x;
     int osIndex = 1, pendingOsIndex = 1;
 
     // Glaettung
     Smoother cutoffLog2, resSm, mix1Sm, mix2Sm, mixNSm, vcaAmtSm, volumeSm, hpLog2, envAmtSm, lfoAmtSm,
-        keytrackSm, pw1Sm, pw2Sm, pitchDepthSm, attenSm;
+        keytrackSm, pw1Sm, pw2Sm, pitchDepthSm, attenSm, driveSm, revMixSm;
 
     // Noten
     std::array<int, 16> heldNotes {};

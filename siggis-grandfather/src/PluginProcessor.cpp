@@ -103,6 +103,10 @@ void SiggisGrandfatherProcessor::updateEngineParams() noexcept
     p.lfoWave = int (pLfoWave->load());
     p.lfoRate = pLfoRate->load();
     p.attenuator = pAtten->load();
+    p.drive = pDrive->load();
+    p.reverbMix = pRevMix->load();
+    p.reverbDecay = pRevDecay->load();
+    p.reverbTone = pRevTone->load();
     engine.setParams (p);
 }
 
@@ -191,7 +195,12 @@ void SiggisGrandfatherProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     sequencer.setSettings (s);
     sequencer.process (midi, sequencedMidi, numSamples, transport);
 
-    float* out = buffer.getWritePointer (0);
+    float* outL = buffer.getWritePointer (0);
+    float* outR = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
+    auto renderTo = [&] (int from, int to)
+    {
+        engine.render (outL + from, outR != nullptr ? outR + from : nullptr, to - from);
+    };
     int pos = 0;
 
     for (const auto meta : sequencedMidi)
@@ -199,16 +208,16 @@ void SiggisGrandfatherProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         const int eventPos = juce::jlimit (0, numSamples, meta.samplePosition);
         if (eventPos > pos)
         {
-            engine.render (out + pos, eventPos - pos);
+            renderTo (pos, eventPos);
             pos = eventPos;
         }
         handleMidi (meta.getMessage());
     }
     if (pos < numSamples)
-        engine.render (out + pos, numSamples - pos);
+        renderTo (pos, numSamples);
 
-    for (int ch = 1; ch < buffer.getNumChannels(); ++ch)
-        buffer.copyFrom (ch, 0, buffer, 0, 0, numSamples);
+    for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
+        buffer.clear (ch, 0, numSamples);
 
     midi.clear();
     uiSeqStep.store (sequencer.getCurrentStep());
