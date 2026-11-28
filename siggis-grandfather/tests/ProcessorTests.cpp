@@ -298,6 +298,39 @@ TEST_CASE ("Processor: LFO-Host-Sync folgt der Songposition", "[processor][lfo]"
     proc.setPlayHead (nullptr);
 }
 
+TEST_CASE ("Processor: wechselnde und zu grosse Blockgroessen (Host-Verhalten)", "[processor][robust]")
+{
+    runtime();
+    SiggisGrandfatherProcessor proc;
+    proc.setPlayConfigDetails (0, 2, 44100.0, 128);
+    proc.prepareToPlay (44100.0, 128); // Host kuendigt 128 an ...
+    const int sizes[] { 1, 7, 128, 33, 512, 2048, 64, 3 }; // ... und liefert anderes
+    std::vector<float> all;
+    for (int round = 0; round < 20; ++round)
+        for (int n : sizes)
+        {
+            juce::AudioBuffer<float> buf (2, n);
+            juce::MidiBuffer midi;
+            if (round % 4 == 0 && n > 2) midi.addEvent (juce::MidiMessage::noteOn (1, 40, 0.8f), n / 2);
+            if (round % 4 == 2) midi.addEvent (juce::MidiMessage::noteOff (1, 40), 0);
+            proc.processBlock (buf, midi);
+            all.insert (all.end(), buf.getReadPointer (1), buf.getReadPointer (1) + n);
+        }
+    CHECK (sgtest::allFiniteNoDenormals (all));
+    CHECK (sgtest::rms (all) > 0.001f);
+
+    // Mono-Ausgangsbus
+    proc.releaseResources();
+    proc.setPlayConfigDetails (0, 1, 48000.0, 256);
+    proc.prepareToPlay (48000.0, 256);
+    juce::AudioBuffer<float> mono (1, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::noteOn (1, 40, 0.8f), 0);
+    proc.processBlock (mono, midi);
+    std::vector<float> m (mono.getReadPointer (0), mono.getReadPointer (0) + 256);
+    CHECK (sgtest::allFiniteNoDenormals (m));
+}
+
 TEST_CASE ("Processor: alle Factory-Presets klingen ohne NaN", "[processor][presets]")
 {
     runtime();
