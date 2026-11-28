@@ -172,6 +172,16 @@ void SynthEngine::resolveRouting() noexcept
     // Audio-Rate-Pfad, sobald ein Steuer-Eingang (alles ausser VCF IN) von einer Audioquelle kommt,
     // oder VCF IN ueber ATT/MULT gespeist wird.
     audioRateMod = false;
+    audioMask = 0;
+    auto markGroup = [this] (Dst d, unsigned g) { if (isAudioRate (route[(size_t) d])) audioMask |= g; };
+    markGroup (Dst::Osc1Pitch, gPitch1);
+    markGroup (Dst::Osc2Pitch, gPitch2);
+    markGroup (Dst::Osc1Pw, gPw);
+    markGroup (Dst::Osc2Pw, gPw);
+    markGroup (Dst::VcfMod1, gFilter);
+    markGroup (Dst::VcfMod2, gFilter);
+    markGroup (Dst::VcfRes, gFilter);
+    markGroup (Dst::VcaCv, gVca);
     for (int d = 0; d < numDst; ++d)
     {
         const int s = route[(size_t) d];
@@ -219,7 +229,8 @@ float SynthEngine::sourceValue (int src, const Frame& f, const float* audio) con
     }
 }
 
-SynthEngine::Controls SynthEngine::computeControls (const Frame& f, const float* audio, float invFsOs, float fsOs) noexcept
+void SynthEngine::computeControls (const Frame& f, const float* audio, float invFsOs, float fsOs, Controls& c,
+                                   unsigned mask) noexcept
 {
     auto in = [&] (Dst d) { return sourceValue (route[(size_t) d], f, audio); };
 
@@ -227,21 +238,31 @@ SynthEngine::Controls SynthEngine::computeControls (const Frame& f, const float*
     attValue = in (Dst::AttIn) * f.atten;
     multValue = in (Dst::MultIn);
 
-    Controls c;
-    const float p1 = f.pitch + 12.0f * float (params.osc1Octave) + params.osc1Fine * 0.01f
-                   + 12.0f * f.pitchDepth * in (Dst::Osc1Pitch);
-    const float p2 = f.pitch + 12.0f * float (params.osc2Octave) + params.osc2Semi + params.osc2Fine * 0.01f
-                   + 12.0f * f.pitchDepth * in (Dst::Osc2Pitch);
-    c.inc1 = midiToHz (std::clamp (p1, -24.0f, 150.0f)) * invFsOs;
-    c.inc2 = midiToHz (std::clamp (p2, -24.0f, 150.0f)) * invFsOs;
-    c.pw1 = f.pw1 + 0.45f * in (Dst::Osc1Pw);
-    c.pw2 = f.pw2 + 0.45f * in (Dst::Osc2Pw);
-
-    const float cutoffOct = f.cutoffOct + 7.0f * f.envAmt * in (Dst::VcfMod1) + 4.0f * f.lfoAmt * in (Dst::VcfMod2);
-    c.ladder = LadderFilter::makeCoeffs (prewarp (std::exp2 (std::clamp (cutoffOct, 3.0f, 15.0f)), fsOs),
-                                         std::clamp (f.res + 0.5f * in (Dst::VcfRes), 0.0f, 1.0f) * 4.2f);
-    c.vca = std::clamp ((1.0f - f.vcaAmt) + f.vcaAmt * in (Dst::VcaCv), 0.0f, 1.5f);
-    return c;
+    if (mask & gPitch1)
+    {
+        const float p1 = f.pitch + 12.0f * float (params.osc1Octave) + params.osc1Fine * 0.01f
+                       + 12.0f * f.pitchDepth * in (Dst::Osc1Pitch);
+        c.inc1 = midiToHz (std::clamp (p1, -24.0f, 150.0f)) * invFsOs;
+    }
+    if (mask & gPitch2)
+    {
+        const float p2 = f.pitch + 12.0f * float (params.osc2Octave) + params.osc2Semi + params.osc2Fine * 0.01f
+                       + 12.0f * f.pitchDepth * in (Dst::Osc2Pitch);
+        c.inc2 = midiToHz (std::clamp (p2, -24.0f, 150.0f)) * invFsOs;
+    }
+    if (mask & gPw)
+    {
+        c.pw1 = f.pw1 + 0.45f * in (Dst::Osc1Pw);
+        c.pw2 = f.pw2 + 0.45f * in (Dst::Osc2Pw);
+    }
+    if (mask & gFilter)
+    {
+        const float cutoffOct = f.cutoffOct + 7.0f * f.envAmt * in (Dst::VcfMod1) + 4.0f * f.lfoAmt * in (Dst::VcfMod2);
+        c.ladder = LadderFilter::makeCoeffs (prewarp (std::exp2 (std::clamp (cutoffOct, 3.0f, 15.0f)), fsOs),
+                                             std::clamp (f.res + 0.5f * in (Dst::VcfRes), 0.0f, 1.0f) * 4.2f);
+    }
+    if (mask & gVca)
+        c.vca = std::clamp ((1.0f - f.vcaAmt) + f.vcaAmt * in (Dst::VcaCv), 0.0f, 1.5f);
 }
 
 // ============================================================================ Rendering
@@ -300,8 +321,8 @@ void SynthEngine::renderSubBlock (float* outL, float* outR, int n) noexcept
         const float gHp = prewarp (std::exp2 (hpLog2.next()), fsOs);
         f.GHp = gHp / (1.0f + gHp);
 
-        if (! audioRateMod)
-            controls[(size_t) i] = computeControls (f, lastAudio.data(), invFsOs, fsOs);
+        // Basisrate: alle Steuerwerte; bei Audio-Rate-Patches werden spaeter nur die betroffenen Gruppen neu gerechnet
+        computeControls (f, lastAudio.data(), invFsOs, fsOs, controls[(size_t) i], gAll);
         driveSm.next();
     }
     driveStage.setAmount (driveSm.current()); // Drive pro Sub-Block (<= 1.3 ms) nachgefuehrt
@@ -314,7 +335,9 @@ void SynthEngine::renderSubBlock (float* outL, float* outR, int n) noexcept
     auto voiceSample = [&] (size_t i) noexcept
     {
         const auto& f = frames[i];
-        const Controls c = audioRateMod ? computeControls (f, lastAudio.data(), invFsOs, fsOs) : controls[i];
+        Controls c = controls[i];
+        if (audioRateMod)
+            computeControls (f, lastAudio.data(), invFsOs, fsOs, c, audioMask);
 
         osc1.setIncrement (c.inc1);
         osc2.setIncrement (c.inc2);

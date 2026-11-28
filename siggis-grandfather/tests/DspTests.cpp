@@ -156,6 +156,18 @@ TEST_CASE ("VCO: Hard Sync zwingt den Slave auf die Master-Frequenz", "[osc]")
     CHECK (allFiniteNoDenormals (out));
 }
 
+TEST_CASE ("fastTan: relative Abweichung zu std::tan < 1e-5", "[filter]")
+{
+    float worst = 0.0f;
+    for (int i = 1; i <= 1400; ++i)
+    {
+        const float x = float (i) * 0.001f; // 0.001 .. 1.4 rad (deckt prewarp bis 0.45 * fs ab)
+        worst = std::max (worst, std::abs (fastTan (x) - std::tan (x)) / std::tan (x));
+    }
+    INFO ("max. rel. Fehler " << worst);
+    CHECK (worst < 1.0e-5f);
+}
+
 TEST_CASE ("Ladder: Cutoff-Frequenzgang (24 dB/Okt.)", "[filter]")
 {
     const float fc = 1000.0f;

@@ -224,4 +224,6 @@ TEST_CASE ("CPU: Last pro Instanz bei 48 kHz / 128 Samples", "[cpu]")
                  os1, os2, os4, os2fm, os4fm);
     CHECK (os2 < 3.0);   // Standardeinstellung
     CHECK (os4 < 3.0);
+    CHECK (os2fm < 3.0); // Audio-Rate-FM ueber die Patchbay
+    CHECK (os4fm < 3.0);
 }

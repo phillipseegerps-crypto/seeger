@@ -111,7 +111,9 @@ private:
     void resolveRouting() noexcept;
     bool isAudioRate (int src, int depth = 0) const noexcept;
     /** Wendet die Matrix an. audio = { osc1, osc2, noise, mix } des aktuellen Samples. */
-    Controls computeControls (const Frame& f, const float* audio, float invFsOs, float fsOs) noexcept;
+    enum : unsigned { gPitch1 = 1, gPitch2 = 2, gPw = 4, gFilter = 8, gVca = 16, gAll = 31 };
+    /** Fuellt die per mask gewaehlten Gruppen von c (Audio-Rate-Pfad rechnet nur betroffene Gruppen neu). */
+    void computeControls (const Frame& f, const float* audio, float invFsOs, float fsOs, Controls& c, unsigned mask) noexcept;
     float sourceValue (int src, const Frame& f, const float* audio) const noexcept;
     juce::dsp::Oversampling<float>* activeOversampler() noexcept;
 
@@ -148,6 +150,7 @@ private:
     // Modulationsmatrix
     std::array<int, numDst> route {};
     bool audioRateMod = false;
+    unsigned audioMask = 0;
     float attValue = 0.0f, multValue = 0.0f;   // Utility-Ausgaenge (z^-1 bei Rueckkopplung)
     std::array<float, 4> lastAudio {};          // osc1, osc2, noise, mix des letzten Samples
     float lastLfo = 0.0f;

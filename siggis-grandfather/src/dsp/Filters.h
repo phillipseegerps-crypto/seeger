@@ -8,7 +8,7 @@ namespace sg
 inline float prewarp (float cutoffHz, float sampleRate) noexcept
 {
     const float fc = std::clamp (cutoffHz, 5.0f, 0.45f * sampleRate);
-    return std::tan (pi * fc / sampleRate);
+    return fastTan (pi * fc / sampleRate);
 }
 
 /**

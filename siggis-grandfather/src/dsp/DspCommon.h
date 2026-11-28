@@ -25,6 +25,14 @@ inline float fastTanh (float x) noexcept
     return std::clamp (num / den, -1.0f, 1.0f);
 }
 
+/** tan(x) fuer 0 <= x < pi/2: Pade-Naeherung bis 1.0 rad (rel. Fehler < 1e-5), darueber std::tan. */
+inline float fastTan (float x) noexcept
+{
+    if (x > 1.0f) return std::tan (x);
+    const float x2 = x * x;
+    return x * (945.0f + x2 * (-105.0f + x2)) / (945.0f + x2 * (-420.0f + 15.0f * x2));
+}
+
 /** Setzt Werte unterhalb der Denormal-Schwelle hart auf 0 (zusaetzlich zu FTZ/DAZ). */
 inline float killDenormal (float x) noexcept
 {
