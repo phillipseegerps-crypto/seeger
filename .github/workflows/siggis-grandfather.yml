@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Configure (MSVC, x64, neueste VS-Version)
-        run: cmake -B build -A x64
+        run: cmake -B build -A x64 -DSG_BUILD_CONTROL_PLUGIN=ON
 
       - name: Build Release
         run: cmake --build build --config Release --parallel
@@ -31,47 +31,44 @@ jobs:
       - name: Unit-Tests
         run: ./build/SgTests_artefacts/Release/SgTests.exe
 
+      - name: Lasttest (16 Instanzen, 48 kHz / 128 Samples)
+        run: ./build/SgLoadTest_artefacts/Release/SgLoadTest.exe "build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3" 16 10 128
+
       - name: pluginval herunterladen
         shell: pwsh
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pv
 
-      - name: pluginval (strictness 10, ohne GUI-Tests)
-        shell: pwsh
-        run: |
-          ./pv/pluginval.exe --strictness-level 10 --skip-gui-tests --output-dir pv-log "build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3"
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-
-      - name: Diagnose - GUI-Tests mit Software-Renderer (informativ)
+      - name: Diagnose A - Kontroll-Plugin (ohne eigenen Code)
         continue-on-error: true
         shell: pwsh
-        env:
-          SG_SOFTWARE_RENDERER: "1"
         run: |
-          ./pv/pluginval.exe --strictness-level 10 --verbose --output-dir pv-log-sw "build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3"
-          "pluginval Exit-Code (Software-Renderer): $LASTEXITCODE"
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./pv/pluginval.exe --strictness-level 10 --skip-gui-tests "build/SgControl_artefacts/Release/VST3/SgControl.vst3"
+          $code = $LASTEXITCODE
+          "Kontroll-Plugin Exit-Code: $code (0x{0:X8})" -f $code
+          if ($code -ne 0) { exit 1 }
+
+      - name: Diagnose B - Siggis Grandfather in-process (Crash-Code sichtbar)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          ./pv/pluginval.exe --strictness-level 10 --skip-gui-tests --validate-in-process "build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3"
+          $code = $LASTEXITCODE
+          "In-process Exit-Code: $code (0x{0:X8})" -f $code
+          if ($code -ne 0) { exit 1 }
 
       - name: pluginval (strictness 10, inkl. GUI-Tests)
         shell: pwsh
         run: |
           ./pv/pluginval.exe --strictness-level 10 --verbose --output-dir pv-log "build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3"
-          "pluginval Exit-Code: $LASTEXITCODE"
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-
-      - name: Absturzdiagnose (Windows-Ereignisprotokoll)
-        if: failure()
-        shell: pwsh
-        run: |
-          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2 } -MaxEvents 10 -ErrorAction SilentlyContinue |
-            Format-List TimeCreated, ProviderName, Message
+          $code = $LASTEXITCODE
+          "pluginval Exit-Code: $code (0x{0:X8})" -f $code
+          if ($code -ne 0) { exit 1 }
 
       - name: pluginval-Logs hochladen
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: pluginval-log
-          path: |
-            siggis-grandfather/pv-log/
-            siggis-grandfather/pv-log-sw/
+          path: siggis-grandfather/pv-log/

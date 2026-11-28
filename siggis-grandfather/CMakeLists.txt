@@ -120,6 +120,30 @@ if(SG_BUILD_TESTS)
         juce::juce_dsp
         juce::juce_recommended_config_flags)
 
+    # Lasttest-Host: laedt die gebaute VST3 mehrfach wie eine DAW
+    juce_add_console_app(SgLoadTest PRODUCT_NAME "SgLoadTest")
+    target_sources(SgLoadTest PRIVATE tools/LoadTest.cpp)
+    target_compile_definitions(SgLoadTest PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_STANDALONE_APPLICATION=1
+        JUCE_PLUGINHOST_VST3=1)
+    target_link_libraries(SgLoadTest PRIVATE
+        juce::juce_audio_processors
+        juce::juce_recommended_config_flags)
+
+    # Kontroll-Plugin (nur Diagnose in der CI): gleiches JUCE, gleiche Flags, kein eigener Code
+    option(SG_BUILD_CONTROL_PLUGIN "Minimales Kontroll-Plugin fuer CI-Diagnose bauen" OFF)
+    if(SG_BUILD_CONTROL_PLUGIN)
+        juce_add_plugin(SgControl
+            PRODUCT_NAME "SgControl" COMPANY_NAME "seeger" PLUGIN_MANUFACTURER_CODE Seeg PLUGIN_CODE SgCt
+            FORMATS VST3 IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_CATEGORIES Instrument)
+        target_sources(SgControl PRIVATE tools/control/ControlPlugin.cpp)
+        target_compile_definitions(SgControl PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+        target_link_libraries(SgControl PRIVATE juce::juce_audio_utils
+            PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    endif()
+
     enable_testing()
     add_test(NAME SgTests COMMAND SgTests)
 endif()

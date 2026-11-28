@@ -100,7 +100,7 @@ const std::vector<FactoryPreset>& factoryPresets()
               { mix_osc1, 0.0f }, { mix_noise, 1.0f }, { hpf_cutoff, 2000.0f },
               { vcf_cutoff, 9000.0f }, { vcf_res, 0.2f }, { vcf_env, 0.0f }, { vcf_keytrack, 0.0f },
               { env_attack, 0.0005f }, { env_decay, 0.035f }, { env_sustain, 0.0f }, { env_release, 0.03f },
-              { rev_mix, 0.1f }, { volume, -10.0f } },
+              { rev_mix, 0.1f }, { volume, -4.0f } },
             {}, { false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, true }, {} });
 
         return p;
