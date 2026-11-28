@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Configure (MSVC, x64, neueste VS-Version)
-        run: cmake -B build -A x64 -DSG_BUILD_CONTROL_PLUGIN=ON
+        run: cmake -B build -A x64
 
       - name: Build Release
         run: cmake --build build --config Release --parallel
@@ -40,31 +40,16 @@ jobs:
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pv
 
-      - name: Diagnose A - Kontroll-Plugin (ohne eigenen Code)
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          ./pv/pluginval.exe --strictness-level 10 --skip-gui-tests "build/SgControl_artefacts/Release/VST3/SgControl.vst3"
-          $code = $LASTEXITCODE
-          "Kontroll-Plugin Exit-Code: $code (0x{0:X8})" -f $code
-          if ($code -ne 0) { exit 1 }
-
-      - name: Diagnose B - Siggis Grandfather in-process (Crash-Code sichtbar)
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          ./pv/pluginval.exe --strictness-level 10 --skip-gui-tests --validate-in-process "build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3"
-          $code = $LASTEXITCODE
-          "In-process Exit-Code: $code (0x{0:X8})" -f $code
-          if ($code -ne 0) { exit 1 }
-
+      # pluginval ist unter Windows eine GUI-Anwendung: PowerShell wartet nicht von selbst und
+      # $LASTEXITCODE bleibt leer. Deshalb Start-Process -Wait und den echten Exit-Code pruefen.
       - name: pluginval (strictness 10, inkl. GUI-Tests)
         shell: pwsh
         run: |
-          ./pv/pluginval.exe --strictness-level 10 --verbose --output-dir pv-log "build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3"
-          $code = $LASTEXITCODE
-          "pluginval Exit-Code: $code (0x{0:X8})" -f $code
-          if ($code -ne 0) { exit 1 }
+          $pvArgs = @('--strictness-level', '10', '--verbose', '--output-dir', 'pv-log',
+                    '"build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3"')
+          $p = Start-Process -FilePath ./pv/pluginval.exe -ArgumentList $pvArgs -Wait -PassThru -NoNewWindow
+          "pluginval Exit-Code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
 
       - name: pluginval-Logs hochladen
         if: always()
