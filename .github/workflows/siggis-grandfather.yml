@@ -22,6 +22,9 @@ jobs:
       - name: Build Release
         run: cmake --build build --config Release --parallel
 
+      - name: Unit-Tests (DSP)
+        run: ./build/SgTests_artefacts/Release/SgTests.exe
+
       - name: pluginval (strictness 10)
         shell: pwsh
         run: |

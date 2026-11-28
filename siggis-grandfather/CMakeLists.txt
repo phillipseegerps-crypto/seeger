@@ -15,10 +15,11 @@ set(SG_JUCE_PATH "" CACHE PATH "Optional: lokaler JUCE-Checkout statt FetchConte
 # JUCE 9.0.6 = neuester stabiler Tag (geprueft per git ls-remote am 2026-11-28)
 set(SG_JUCE_TAG "9.0.6")
 
+include(FetchContent)
+
 if(SG_JUCE_PATH)
     add_subdirectory(${SG_JUCE_PATH} juce EXCLUDE_FROM_ALL)
 else()
-    include(FetchContent)
     FetchContent_Declare(juce
         GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
         GIT_TAG        ${SG_JUCE_TAG}
@@ -42,7 +43,11 @@ juce_add_plugin(SiggisGrandfather
     VST3_CATEGORIES             Instrument Synth
     COPY_PLUGIN_AFTER_BUILD     FALSE)
 
+set(SG_DSP_SOURCES
+    src/dsp/SynthEngine.cpp)
+
 target_sources(SiggisGrandfather PRIVATE
+    ${SG_DSP_SOURCES}
     src/PluginProcessor.cpp
     src/PluginEditor.cpp)
 
@@ -62,3 +67,31 @@ target_link_libraries(SiggisGrandfather
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# ---------------------------------------------------------------- Unit-Tests
+if(SG_BUILD_TESTS)
+    FetchContent_Declare(Catch2
+        GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+        GIT_TAG        v3.16.1
+        GIT_SHALLOW    TRUE
+        EXCLUDE_FROM_ALL)
+    FetchContent_MakeAvailable(Catch2)
+
+    juce_add_console_app(SgTests PRODUCT_NAME "SgTests")
+    target_sources(SgTests PRIVATE
+        ${SG_DSP_SOURCES}
+        tests/DspTests.cpp)
+    target_include_directories(SgTests PRIVATE src tests)
+    target_compile_definitions(SgTests PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_STANDALONE_APPLICATION=1)
+    target_link_libraries(SgTests PRIVATE
+        juce::juce_dsp
+        juce::juce_audio_basics
+        Catch2::Catch2WithMain
+        juce::juce_recommended_config_flags)
+
+    enable_testing()
+    add_test(NAME SgTests COMMAND SgTests)
+endif()
