@@ -51,7 +51,8 @@ set(SG_SOURCES
     src/gui/Lettering.cpp
     src/gui/Controls.cpp
     src/gui/PanelBackground.cpp
-    src/gui/PresetBar.cpp)
+    src/gui/PresetBar.cpp
+    src/gui/Patchbay.cpp)
 
 target_sources(SiggisGrandfather PRIVATE ${SG_SOURCES})
 
@@ -87,7 +88,8 @@ if(SG_BUILD_TESTS)
     target_sources(SgTests PRIVATE
         ${SG_SOURCES}
         tests/DspTests.cpp
-        tests/ProcessorTests.cpp)
+        tests/ProcessorTests.cpp
+        tests/ModTests.cpp)
     target_include_directories(SgTests PRIVATE src tests)
     target_compile_definitions(SgTests PRIVATE
         JUCE_WEB_BROWSER=0

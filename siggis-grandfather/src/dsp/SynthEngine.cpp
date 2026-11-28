@@ -2,6 +2,11 @@
 
 namespace sg
 {
+namespace
+{
+enum AudioIdx { aOsc1 = 0, aOsc2, aNoise, aMix };
+}
+
 void SynthEngine::prepare (double sr, int maximumBlockSize)
 {
     sampleRate = sr;
@@ -12,9 +17,11 @@ void SynthEngine::prepare (double sr, int maximumBlockSize)
     os4x->initProcessing ((size_t) std::max (maximumBlockSize, maxSubBlock));
 
     env.prepare (sr);
+    lfo.prepare (sr);
     dcBlocker.prepare (sr);
 
-    for (auto* s : { &resSm, &mix1Sm, &mix2Sm, &mixNSm, &vcaAmtSm, &volumeSm, &envAmtSm, &keytrackSm, &pw1Sm, &pw2Sm })
+    for (auto* s : { &resSm, &mix1Sm, &mix2Sm, &mixNSm, &vcaAmtSm, &volumeSm, &envAmtSm, &lfoAmtSm, &keytrackSm,
+                     &pw1Sm, &pw2Sm, &pitchDepthSm, &attenSm })
         s->prepare (sr, 0.02f);
     cutoffLog2.prepare (sr, 0.008f);
     hpLog2.prepare (sr, 0.02f);
@@ -29,24 +36,30 @@ void SynthEngine::reset()
     ladder.reset();
     highpass.reset();
     env.reset();
+    lfo.reset();
     dcBlocker.reset();
     if (os2x) os2x->reset();
     if (os4x) os4x->reset();
 
-    cutoffLog2.reset (std::log2 (params.cutoff));
-    hpLog2.reset (std::log2 (params.hpCutoff));
+    cutoffLog2.reset (std::log2 (std::clamp (params.cutoff, 20.0f, 20000.0f)));
+    hpLog2.reset (std::log2 (std::clamp (params.hpCutoff, 5.0f, 5000.0f)));
     resSm.reset (params.resonance);
     mix1Sm.reset (params.mixOsc1);
     mix2Sm.reset (params.mixOsc2);
     mixNSm.reset (params.mixNoise);
     vcaAmtSm.reset (params.vcaEnvAmount);
-    volumeSm.reset (juce::Decibels::decibelsToGain (params.volumeDb));
+    volumeSm.reset (juce::Decibels::decibelsToGain (params.volumeDb, -80.0f));
     envAmtSm.reset (params.filterEnvAmount);
+    lfoAmtSm.reset (params.filterLfoAmount);
     keytrackSm.reset (params.keytrack);
     pw1Sm.reset (params.osc1Pw);
     pw2Sm.reset (params.osc2Pw);
+    pitchDepthSm.reset (params.modPitch * params.modPitch * 4.0f);
+    attenSm.reset (params.attenuator);
 
     numHeld = 0;
+    attValue = multValue = lastLfo = 0.0f;
+    lastAudio.fill (0.0f);
     osIndex = pendingOsIndex = params.oversamplingIndex;
 }
 
@@ -62,23 +75,22 @@ void SynthEngine::setParams (const EngineParams& p) noexcept
     vcaAmtSm.setTarget (p.vcaEnvAmount);
     volumeSm.setTarget (juce::Decibels::decibelsToGain (p.volumeDb, -80.0f));
     envAmtSm.setTarget (p.filterEnvAmount);
+    lfoAmtSm.setTarget (p.filterLfoAmount);
     keytrackSm.setTarget (p.keytrack);
     pw1Sm.setTarget (p.osc1Pw);
     pw2Sm.setTarget (p.osc2Pw);
+    pitchDepthSm.setTarget (p.modPitch * p.modPitch * 4.0f);
+    attenSm.setTarget (p.attenuator);
 
     osc1.setWave (Oscillator::Wave (std::clamp (p.osc1Wave, 0, 3)));
     osc2.setWave (Oscillator::Wave (std::clamp (p.osc2Wave, 0, 3)));
+    lfo.setWave (Lfo::Wave (std::clamp (p.lfoWave, 0, 4)));
 
     // Glide als Zeitkonstante: ~ 'glide' Sekunden bis ~95 % des Intervalls
     glideCoef = p.glide <= 0.0005f ? 1.0f
                                    : 1.0f - std::exp (-3.0f / (p.glide * float (sampleRate)));
 
     pendingOsIndex = std::clamp (p.oversamplingIndex, 0, 2);
-    updateEnvelope();
-}
-
-void SynthEngine::updateEnvelope() noexcept
-{
     env.setParameters (params.attack, params.decay, params.sustain, params.release);
 }
 
@@ -143,6 +155,88 @@ juce::dsp::Oversampling<float>* SynthEngine::activeOversampler() noexcept
     return nullptr;
 }
 
+// ============================================================================ Modulationsmatrix
+void SynthEngine::resolveRouting() noexcept
+{
+    for (int d = 0; d < numDst; ++d)
+        route[(size_t) d] = patch != nullptr ? patch->effectiveSource (Dst (d)) : normalledSource[(size_t) d];
+
+    // Audio-Rate-Pfad, sobald ein Steuer-Eingang (alles ausser VCF IN) von einer Audioquelle kommt,
+    // oder VCF IN ueber ATT/MULT gespeist wird.
+    audioRateMod = false;
+    for (int d = 0; d < numDst; ++d)
+    {
+        const int s = route[(size_t) d];
+        if (d == int (Dst::VcfIn))
+        {
+            if (s == int (Src::AttOut) || s == int (Src::Mult1) || s == int (Src::Mult2))
+                audioRateMod = audioRateMod || isAudioRate (s);
+            continue;
+        }
+        if (d == int (Dst::AttIn) || d == int (Dst::MultIn))
+            continue; // zaehlt nur, wenn der Utility-Ausgang irgendwo verwendet wird (unten erfasst)
+        audioRateMod = audioRateMod || isAudioRate (s);
+    }
+}
+
+bool SynthEngine::isAudioRate (int src, int depth) const noexcept
+{
+    if (src < 0 || depth > 3) return false;
+    switch (Src (src))
+    {
+        case Src::Osc1: case Src::Osc2: case Src::Noise: case Src::Mix: return true;
+        case Src::AttOut: return isAudioRate (route[(size_t) Dst::AttIn], depth + 1);
+        case Src::Mult1: case Src::Mult2: return isAudioRate (route[(size_t) Dst::MultIn], depth + 1);
+        default: return false;
+    }
+}
+
+float SynthEngine::sourceValue (int src, const Frame& f, const float* audio) const noexcept
+{
+    switch (src)
+    {
+        case int (Src::Osc1):   return audio[aOsc1];
+        case int (Src::Osc2):   return audio[aOsc2];
+        case int (Src::Noise):  return audio[aNoise];
+        case int (Src::Mix):    return audio[aMix];
+        case int (Src::Lfo):    return f.lfo;
+        case int (Src::Env):    return f.env;
+        case int (Src::Kb):     return f.kb;
+        case int (Src::Vel):    return f.vel;
+        case int (Src::Gate):   return f.gate;
+        case int (Src::AttOut): return attValue;
+        case int (Src::Mult1):
+        case int (Src::Mult2):  return multValue;
+        default:                return 0.0f;
+    }
+}
+
+SynthEngine::Controls SynthEngine::computeControls (const Frame& f, const float* audio, float invFsOs, float fsOs) noexcept
+{
+    auto in = [&] (Dst d) { return sourceValue (route[(size_t) d], f, audio); };
+
+    // Utilities zuerst (Rueckkopplungen sehen den vorigen Wert)
+    attValue = in (Dst::AttIn) * f.atten;
+    multValue = in (Dst::MultIn);
+
+    Controls c;
+    const float p1 = f.pitch + 12.0f * float (params.osc1Octave) + params.osc1Fine * 0.01f
+                   + 12.0f * f.pitchDepth * in (Dst::Osc1Pitch);
+    const float p2 = f.pitch + 12.0f * float (params.osc2Octave) + params.osc2Semi + params.osc2Fine * 0.01f
+                   + 12.0f * f.pitchDepth * in (Dst::Osc2Pitch);
+    c.inc1 = midiToHz (std::clamp (p1, -24.0f, 150.0f)) * invFsOs;
+    c.inc2 = midiToHz (std::clamp (p2, -24.0f, 150.0f)) * invFsOs;
+    c.pw1 = f.pw1 + 0.45f * in (Dst::Osc1Pw);
+    c.pw2 = f.pw2 + 0.45f * in (Dst::Osc2Pw);
+
+    const float cutoffOct = f.cutoffOct + 7.0f * f.envAmt * in (Dst::VcfMod1) + 4.0f * f.lfoAmt * in (Dst::VcfMod2);
+    c.g = prewarp (std::exp2 (std::clamp (cutoffOct, 3.0f, 15.0f)), fsOs);
+    c.k = std::clamp (f.res + 0.5f * in (Dst::VcfRes), 0.0f, 1.0f) * 4.2f;
+    c.vca = std::clamp ((1.0f - f.vcaAmt) + f.vcaAmt * in (Dst::VcaCv), 0.0f, 1.5f);
+    return c;
+}
+
+// ============================================================================ Rendering
 void SynthEngine::render (float* out, int numSamples) noexcept
 {
     if (pendingOsIndex != osIndex)
@@ -152,6 +246,7 @@ void SynthEngine::render (float* out, int numSamples) noexcept
         highpass.reset();
         if (auto* o = activeOversampler()) o->reset();
     }
+    resolveRouting();
 
     for (int pos = 0; pos < numSamples; pos += maxSubBlock)
         renderSubBlock (out + pos, std::min (maxSubBlock, numSamples - pos));
@@ -162,64 +257,78 @@ void SynthEngine::renderSubBlock (float* out, int n) noexcept
     const int factor = 1 << osIndex;
     const float fs = float (sampleRate);
     const float fsOs = fs * float (factor);
-
     const float invFsOs = 1.0f / fsOs;
+    const bool gateOpen = numHeld > 0;
 
-    // ---------- Stufe A: Basisrate (Tonhoehe, ADSR, Modulation) ----------
+    // ---------- Stufe A: Basisrate (Tonhoehe, ADSR, LFO, langsame Modulation) ----------
     for (int i = 0; i < n; ++i)
     {
+        auto& f = frames[(size_t) i];
         currentPitch += glideCoef * (targetPitch - currentPitch);
 
-        const float basePitch = currentPitch + pitchBend;
-        const float p1 = basePitch + 12.0f * float (params.osc1Octave) + params.osc1Fine * 0.01f;
-        const float p2 = basePitch + 12.0f * float (params.osc2Octave) + params.osc2Semi + params.osc2Fine * 0.01f;
+        f.env = env.process();
+        f.kb = (currentPitch - 60.0f) * (1.0f / 48.0f);
+        f.vel = velocity;
+        f.gate = gateOpen ? 1.0f : 0.0f;
 
-        inc1Buf[(size_t) i] = midiToHz (p1) * invFsOs;
-        inc2Buf[(size_t) i] = midiToHz (p2) * invFsOs;
-        pw1Buf[(size_t) i]  = pw1Sm.next();
-        pw2Buf[(size_t) i]  = pw2Sm.next();
-        m1Buf[(size_t) i]   = mix1Sm.next();
-        m2Buf[(size_t) i]   = mix2Sm.next();
-        mnBuf[(size_t) i]   = mixNSm.next();
+        // LFO-Rate-Eingang: +-4 Oktaven; Quelle mit Stand des vorigen Samples
+        f.lfo = lastLfo;
+        const float rateMod = sourceValue (route[(size_t) Dst::LfoRate], f, lastAudio.data());
+        f.lfo = lastLfo = lfo.process (params.lfoRate * std::exp2 (4.0f * std::clamp (rateMod, -1.0f, 1.0f)));
 
-        const float e = env.process();
-        const float cutoffOct = cutoffLog2.next()
-                              + keytrackSm.next() * (currentPitch - 60.0f) * (1.0f / 12.0f)
-                              + envAmtSm.next() * e * 7.0f;
-        const float fc = std::exp2 (std::clamp (cutoffOct, 3.0f, 15.0f));
+        f.pitch = currentPitch + pitchBend;
+        f.cutoffOct = cutoffLog2.next() + keytrackSm.next() * (currentPitch - 60.0f) * (1.0f / 12.0f);
+        f.res = resSm.next();
+        f.vcaAmt = vcaAmtSm.next();
+        f.pw1 = pw1Sm.next();
+        f.pw2 = pw2Sm.next();
+        f.m1 = mix1Sm.next();
+        f.m2 = mix2Sm.next();
+        f.mn = mixNSm.next();
+        f.envAmt = envAmtSm.next();
+        f.lfoAmt = lfoAmtSm.next();
+        f.pitchDepth = pitchDepthSm.next();
+        f.atten = attenSm.next();
+        f.gHp = prewarp (std::exp2 (hpLog2.next()), fsOs);
 
-        const float vcaAmt = vcaAmtSm.next();
-        gBuf[(size_t) i]   = prewarp (fc, fsOs);
-        kBuf[(size_t) i]   = resSm.next() * 4.2f;
-        gHpBuf[(size_t) i] = prewarp (std::exp2 (hpLog2.next()), fsOs);
-        vcaBuf[(size_t) i] = (1.0f - vcaAmt) + vcaAmt * e;
+        if (! audioRateMod)
+            controls[(size_t) i] = computeControls (f, lastAudio.data(), invFsOs, fsOs);
     }
 
     // ---------- Stufe B: VCOs + Filter + VCA auf der Oversampling-Rate ----------
     // Die VCOs laufen mit im Oversampling: Aliasing oberhalb der Basis-Nyquist-Frequenz
-    // wird vom Downsampling-Filter entfernt.
+    // wird vom Downsampling-Filter entfernt. Bei Audio-Rate-Patches wird die Matrix pro
+    // OS-Sample ausgewertet (echte FM/AM), sonst einmal pro Basis-Sample.
+    const int vcfInSrc = route[(size_t) Dst::VcfIn];
     auto voiceSample = [&] (size_t i) noexcept
     {
-        osc1.setIncrement (inc1Buf[i]);
-        osc2.setIncrement (inc2Buf[i]);
-        osc1.setPulseWidth (pw1Buf[i]);
-        osc2.setPulseWidth (pw2Buf[i]);
+        const auto& f = frames[i];
+        const Controls c = audioRateMod ? computeControls (f, lastAudio.data(), invFsOs, fsOs) : controls[i];
+
+        osc1.setIncrement (c.inc1);
+        osc2.setIncrement (c.inc2);
+        osc1.setPulseWidth (c.pw1);
+        osc2.setPulseWidth (c.pw2);
         float sync2;
         const float o2 = osc2.process (sync2);
         const float o1 = osc1.processSynced (params.sync ? sync2 : -1.0f);
-        const float mix = o1 * m1Buf[i] + o2 * m2Buf[i] + noise.next() * mnBuf[i];
-        float y = ladder.process (mix, gBuf[i], kBuf[i]);
-        y = highpass.process (y, gHpBuf[i]);
-        return y * vcaBuf[i];
+        const float nz = noise.next();
+        const float mix = o1 * f.m1 + o2 * f.m2 + nz * f.mn;
+        lastAudio = { o1, o2, nz, mix };
+
+        const float filterIn = vcfInSrc == int (Src::Mix) ? mix : sourceValue (vcfInSrc, f, lastAudio.data());
+        float y = ladder.process (filterIn, c.g, c.k);
+        y = highpass.process (y, f.gHp);
+        return y * c.vca;
     };
 
-    float* data = mixBuf.data();
+    float* data = outBuf.data();
     juce::dsp::AudioBlock<float> baseBlock (&data, 1, (size_t) n);
 
     if (auto* osProc = activeOversampler())
     {
         // processSamplesUp liefert den internen OS-Puffer; dessen Inhalt wird komplett ueberschrieben.
-        std::fill (mixBuf.begin(), mixBuf.begin() + n, 0.0f);
+        std::fill (outBuf.begin(), outBuf.begin() + n, 0.0f);
         auto up = osProc->processSamplesUp (baseBlock);
         float* u = up.getChannelPointer (0);
         for (int j = 0; j < n * factor; ++j)
@@ -229,11 +338,11 @@ void SynthEngine::renderSubBlock (float* out, int n) noexcept
     else
     {
         for (int i = 0; i < n; ++i)
-            mixBuf[(size_t) i] = voiceSample ((size_t) i);
+            outBuf[(size_t) i] = voiceSample ((size_t) i);
     }
 
     // ---------- Stufe C: Ausgang ----------
     for (int i = 0; i < n; ++i)
-        out[i] = killDenormal (dcBlocker.process (mixBuf[(size_t) i]) * volumeSm.next());
+        out[i] = killDenormal (dcBlocker.process (outBuf[(size_t) i]) * volumeSm.next());
 }
 } // namespace sg

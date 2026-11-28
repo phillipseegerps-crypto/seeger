@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "gui/Controls.h"
 #include "gui/PanelBackground.h"
+#include "gui/Patchbay.h"
 #include "gui/PresetBar.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -29,6 +30,7 @@ private:
     std::vector<std::unique_ptr<ParamControl>> controls;
     std::array<LedButton*, pid::numSteps> gateButtons {};
     Led gateLed, lfoLed;
+    std::unique_ptr<Patchbay> patchbay;
     int lastLearnTarget = -2;
 };
 

@@ -114,6 +114,12 @@ PanelContent::PanelContent (SiggisGrandfatherProcessor& p) : presetBar (p), proc
     // ---------------- Kopfleiste
     presetBar.setBounds (820, 18, 600, 28);
     addAndMakeVisible (presetBar);
+
+    // ---------------- Patchbay (zuletzt: Kabelebene liegt ueber allem)
+    using theme::area::patch;
+    background.addEngraving (rel (patch, 14, 22, 56, 12), "IN");
+    background.addEngraving (rel (patch, 86, 22, 56, 12), "OUT");
+    patchbay = std::make_unique<Patchbay> (p, *this, patch);
 }
 
 Knob& PanelContent::knob (const juce::String& id, const juce::String& label, Knob::Style s, float d,
@@ -145,6 +151,8 @@ void PanelContent::updateIndicators()
 {
     gateLed.setLevel (processor.uiGate.load() ? 1.0f : processor.uiEnvValue.load() * 0.6f);
     lfoLed.setLevel (0.5f + 0.5f * processor.uiLfoValue.load());
+
+    patchbay->refreshIfChanged();
 
     const int step = processor.uiSeqStep.load();
     for (int i = 0; i < pid::numSteps; ++i)

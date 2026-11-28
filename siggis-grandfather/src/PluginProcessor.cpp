@@ -40,6 +40,7 @@ SiggisGrandfatherProcessor::SiggisGrandfatherProcessor()
         paramList.add (dynamic_cast<juce::RangedAudioParameter*> (p));
 
     getPatchTree();
+    engine.setPatch (&patch);
     startTimerHz (30);
 }
 
@@ -95,6 +96,11 @@ void SiggisGrandfatherProcessor::updateEngineParams() noexcept
     p.vcaEnvAmount = pVcaEnv->load();
     p.volumeDb = pVolume->load();
     p.oversamplingIndex = int (pOs->load());
+    p.modPitch = pModPitch->load();
+    p.filterLfoAmount = pVcfLfo->load();
+    p.lfoWave = int (pLfoWave->load());
+    p.lfoRate = pLfoRate->load();
+    p.attenuator = pAtten->load();
     engine.setParams (p);
 }
 
@@ -157,6 +163,8 @@ void SiggisGrandfatherProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     midi.clear();
     uiGate.store (engine.isGateOpen());
+    uiLfoValue.store (engine.getLfoValue());
+    uiEnvValue.store (engine.getEnvValue());
 
     engineLatency.store (engine.getLatencySamples());
 }
