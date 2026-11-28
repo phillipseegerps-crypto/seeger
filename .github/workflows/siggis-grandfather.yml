@@ -3,8 +3,6 @@ name: Siggis Grandfather
 on:
   push:
     paths: ["siggis-grandfather/**", ".github/workflows/siggis-grandfather.yml"]
-  pull_request:
-    paths: ["siggis-grandfather/**", ".github/workflows/siggis-grandfather.yml"]
   workflow_dispatch:
 
 jobs:

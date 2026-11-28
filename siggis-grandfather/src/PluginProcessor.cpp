@@ -1,12 +1,63 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-SiggisGrandfatherProcessor::SiggisGrandfatherProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+namespace
 {
+const juce::Identifier patchId ("PATCH"), cableId ("CABLE"), learnId ("MIDILEARN"), mapId ("MAP");
+const juce::Identifier dstProp ("dst"), srcProp ("src"), colourProp ("colour"), ccProp ("cc"),
+    paramProp ("param"), presetProp ("presetName");
+} // namespace
+
+SiggisGrandfatherProcessor::SiggisGrandfatherProcessor()
+    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "SiggisGrandfather", sgparams::createLayout())
+{
+    ParamPtrs g;
+    using namespace pid;
+    pOsc1Wave = g.get (apvts, osc1_wave); pOsc1Oct = g.get (apvts, osc1_oct); pOsc1Fine = g.get (apvts, osc1_fine);
+    pOsc1Pw = g.get (apvts, osc1_pw); pOsc2Wave = g.get (apvts, osc2_wave); pOsc2Oct = g.get (apvts, osc2_oct);
+    pOsc2Semi = g.get (apvts, osc2_semi); pOsc2Fine = g.get (apvts, osc2_fine); pOsc2Pw = g.get (apvts, osc2_pw);
+    pSync = g.get (apvts, osc_sync); pGlide = g.get (apvts, glide); pModPitch = g.get (apvts, mod_pitch);
+    pMix1 = g.get (apvts, mix_osc1); pMix2 = g.get (apvts, mix_osc2); pMixN = g.get (apvts, mix_noise);
+    pCutoff = g.get (apvts, vcf_cutoff); pRes = g.get (apvts, vcf_res); pKeytrack = g.get (apvts, vcf_keytrack);
+    pVcfEnv = g.get (apvts, vcf_env); pVcfLfo = g.get (apvts, vcf_lfo); pHp = g.get (apvts, hpf_cutoff);
+    pA = g.get (apvts, env_attack); pD = g.get (apvts, env_decay); pS = g.get (apvts, env_sustain);
+    pR = g.get (apvts, env_release); pRetrig = g.get (apvts, env_retrig); pVcaEnv = g.get (apvts, vca_env);
+    pLfoWave = g.get (apvts, lfo_wave); pLfoRate = g.get (apvts, lfo_rate); pLfoSync = g.get (apvts, lfo_sync);
+    pLfoDiv = g.get (apvts, lfo_div); pAtten = g.get (apvts, util_atten); pDrive = g.get (apvts, drive);
+    pVolume = g.get (apvts, volume); pOs = g.get (apvts, oversampling); pRevMix = g.get (apvts, rev_mix);
+    pRevDecay = g.get (apvts, rev_decay); pRevTone = g.get (apvts, rev_tone); pArpMode = g.get (apvts, arp_mode);
+    pArpRate = g.get (apvts, arp_rate); pArpOct = g.get (apvts, arp_oct); pArpGate = g.get (apvts, arp_gate);
+    pSeqLen = g.get (apvts, seq_length); pSwing = g.get (apvts, seq_swing);
+    for (int i = 0; i < numSteps; ++i)
+    {
+        pSeqStep[(size_t) i] = g.get (apvts, seqStep (i));
+        pSeqGate[(size_t) i] = g.get (apvts, seqGate (i));
+    }
+
+    for (auto& c : ccMap) c.store (-1);
+    for (auto* p : getParameters())
+        paramList.add (dynamic_cast<juce::RangedAudioParameter*> (p));
+
+    getPatchTree();
+    startTimerHz (30);
 }
 
-void SiggisGrandfatherProcessor::prepareToPlay (double, int) {}
+SiggisGrandfatherProcessor::~SiggisGrandfatherProcessor()
+{
+    stopTimer();
+}
+
+// ============================================================================ Audio
+void SiggisGrandfatherProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    engine.prepare (sampleRate, samplesPerBlock);
+    updateEngineParams();
+    engine.reset();
+    lastLatency = engine.getLatencySamples();
+    engineLatency.store (lastLatency);
+    setLatencySamples (lastLatency);
+}
 
 bool SiggisGrandfatherProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
@@ -14,29 +65,333 @@ bool SiggisGrandfatherProcessor::isBusesLayoutSupported (const BusesLayout& layo
     return out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo();
 }
 
+void SiggisGrandfatherProcessor::updateEngineParams() noexcept
+{
+    sg::EngineParams p;
+    p.osc1Wave = int (pOsc1Wave->load());
+    p.osc2Wave = int (pOsc2Wave->load());
+    p.osc1Octave = int (pOsc1Oct->load()) - 2;
+    p.osc2Octave = int (pOsc2Oct->load()) - 2;
+    p.osc2Semi = pOsc2Semi->load();
+    p.osc1Fine = pOsc1Fine->load();
+    p.osc2Fine = pOsc2Fine->load();
+    p.osc1Pw = pOsc1Pw->load();
+    p.osc2Pw = pOsc2Pw->load();
+    p.sync = pSync->load() > 0.5f;
+    p.glide = pGlide->load();
+    p.mixOsc1 = pMix1->load();
+    p.mixOsc2 = pMix2->load();
+    p.mixNoise = pMixN->load();
+    p.cutoff = pCutoff->load();
+    p.resonance = pRes->load();
+    p.keytrack = pKeytrack->load();
+    p.filterEnvAmount = pVcfEnv->load();
+    p.hpCutoff = pHp->load();
+    p.attack = pA->load();
+    p.decay = pD->load();
+    p.sustain = pS->load();
+    p.release = pR->load();
+    p.retrigger = pRetrig->load() > 0.5f;
+    p.vcaEnvAmount = pVcaEnv->load();
+    p.volumeDb = pVolume->load();
+    p.oversamplingIndex = int (pOs->load());
+    engine.setParams (p);
+}
+
+void SiggisGrandfatherProcessor::handleMidi (const juce::MidiMessage& m) noexcept
+{
+    if (m.isNoteOn())
+        engine.noteOn (m.getNoteNumber(), m.getFloatVelocity());
+    else if (m.isNoteOff())
+        engine.noteOff (m.getNoteNumber());
+    else if (m.isPitchWheel())
+        engine.setPitchBend ((float (m.getPitchWheelValue()) - 8192.0f) / 8192.0f * 2.0f);
+    else if (m.isAllNotesOff() || m.isAllSoundOff())
+        engine.allNotesOff();
+    else if (m.isController())
+    {
+        const int cc = m.getControllerNumber();
+        const int target = learnTarget.load();
+        if (target >= 0)
+        {
+            // Ein CC steuert genau einen Parameter: alte Zuordnung des Ziels loesen
+            for (auto& c : ccMap)
+                if (c.load() == target) c.store (-1);
+            ccMap[(size_t) cc].store (target);
+            learnTarget.store (-1);
+        }
+        const int mapped = ccMap[(size_t) cc].load();
+        if (mapped >= 0)
+        {
+            const auto scope = ccFifo.write (1);
+            if (scope.blockSize1 > 0)
+                ccFifoData[(size_t) scope.startIndex1] = { mapped, float (m.getControllerValue()) / 127.0f };
+        }
+    }
+}
+
 void SiggisGrandfatherProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+    updateEngineParams();
+
+    const int numSamples = buffer.getNumSamples();
+    float* out = buffer.getWritePointer (0);
+    int pos = 0;
+
+    for (const auto meta : midi)
+    {
+        const int eventPos = juce::jlimit (0, numSamples, meta.samplePosition);
+        if (eventPos > pos)
+        {
+            engine.render (out + pos, eventPos - pos);
+            pos = eventPos;
+        }
+        handleMidi (meta.getMessage());
+    }
+    if (pos < numSamples)
+        engine.render (out + pos, numSamples - pos);
+
+    for (int ch = 1; ch < buffer.getNumChannels(); ++ch)
+        buffer.copyFrom (ch, 0, buffer, 0, 0, numSamples);
+
     midi.clear();
-    buffer.clear(); // Phase 1: Stille. DSP-Kern folgt in Phase 2.
+    uiGate.store (engine.isGateOpen());
+
+    engineLatency.store (engine.getLatencySamples());
 }
 
-juce::AudioProcessorEditor* SiggisGrandfatherProcessor::createEditor()
+// ============================================================================ Timer (Message-Thread)
+void SiggisGrandfatherProcessor::timerCallback()
 {
-    return new SiggisGrandfatherEditor (*this);
+    const auto scope = ccFifo.read (ccFifo.getNumReady());
+    auto apply = [this] (int start, int size)
+    {
+        for (int i = start; i < start + size; ++i)
+        {
+            const auto [index, value] = ccFifoData[(size_t) i];
+            if (auto* p = paramList[index])
+                p->setValueNotifyingHost (value);
+        }
+    };
+    apply (scope.startIndex1, scope.blockSize1);
+    apply (scope.startIndex2, scope.blockSize2);
+
+    // Latenzaenderung (Oversampling umgeschaltet) nur vom Message-Thread melden
+    const int latency = engineLatency.load();
+    if (latency != lastLatency)
+    {
+        lastLatency = latency;
+        setLatencySamples (latency);
+    }
 }
 
+int SiggisGrandfatherProcessor::getLearnedCc (int parameterIndex) const noexcept
+{
+    for (size_t cc = 0; cc < ccMap.size(); ++cc)
+        if (ccMap[cc].load() == parameterIndex)
+            return (int) cc;
+    return -1;
+}
+
+void SiggisGrandfatherProcessor::clearMidiLearn (int parameterIndex) noexcept
+{
+    for (auto& c : ccMap)
+        if (c.load() == parameterIndex) c.store (-1);
+}
+
+// ============================================================================ Patchbay
+juce::ValueTree SiggisGrandfatherProcessor::getPatchTree()
+{
+    auto tree = apvts.state.getChildWithName (patchId);
+    if (! tree.isValid())
+    {
+        tree = juce::ValueTree (patchId);
+        apvts.state.appendChild (tree, nullptr);
+    }
+    return tree;
+}
+
+void SiggisGrandfatherProcessor::syncPatchFromState()
+{
+    patch.clear();
+    auto tree = getPatchTree();
+    for (const auto& c : tree)
+    {
+        const int d = c.getProperty (dstProp, -1);
+        const int s = c.getProperty (srcProp, -1);
+        if (d >= 0 && d < sg::numDst && s >= 0 && s < sg::numSrc)
+            patch.connect (sg::Dst (d), sg::Src (s));
+    }
+}
+
+void SiggisGrandfatherProcessor::connectCable (sg::Dst dst, sg::Src src, juce::uint32 colour)
+{
+    disconnectCable (dst);
+    juce::ValueTree cable (cableId);
+    cable.setProperty (dstProp, int (dst), nullptr);
+    cable.setProperty (srcProp, int (src), nullptr);
+    cable.setProperty (colourProp, juce::String::toHexString ((juce::int64) colour), nullptr);
+    getPatchTree().appendChild (cable, nullptr);
+    patch.connect (dst, src);
+}
+
+void SiggisGrandfatherProcessor::disconnectCable (sg::Dst dst)
+{
+    auto tree = getPatchTree();
+    for (int i = tree.getNumChildren(); --i >= 0;)
+        if ((int) tree.getChild (i).getProperty (dstProp, -1) == int (dst))
+            tree.removeChild (i, nullptr);
+    patch.disconnect (dst);
+}
+
+juce::uint32 SiggisGrandfatherProcessor::getCableColour (sg::Dst dst) const
+{
+    for (const auto& c : apvts.state.getChildWithName (patchId))
+        if ((int) c.getProperty (dstProp, -1) == int (dst))
+            return (juce::uint32) c.getProperty (colourProp).toString().getHexValue64();
+    return sgpresets::cableColours[0];
+}
+
+void SiggisGrandfatherProcessor::setCableColour (sg::Dst dst, juce::uint32 colour)
+{
+    for (auto c : getPatchTree())
+        if ((int) c.getProperty (dstProp, -1) == int (dst))
+            c.setProperty (colourProp, juce::String::toHexString ((juce::int64) colour), nullptr);
+}
+
+// ============================================================================ Presets
+int SiggisGrandfatherProcessor::getNumPrograms()
+{
+    return (int) sgpresets::factoryPresets().size();
+}
+
+const juce::String SiggisGrandfatherProcessor::getProgramName (int index)
+{
+    const auto& all = sgpresets::factoryPresets();
+    return juce::isPositiveAndBelow (index, (int) all.size()) ? all[(size_t) index].name : juce::String();
+}
+
+void SiggisGrandfatherProcessor::setCurrentProgram (int index)
+{
+    if (juce::isPositiveAndBelow (index, getNumPrograms()))
+        loadFactoryPreset (index);
+}
+
+void SiggisGrandfatherProcessor::loadFactoryPreset (int index)
+{
+    const auto& preset = sgpresets::factoryPresets()[(size_t) index];
+    currentProgram = index;
+    sgpresets::applyToParameters (preset, apvts);
+
+    getPatchTree().removeAllChildren (nullptr);
+    patch.clear();
+    for (const auto& c : preset.cables)
+        connectCable (c.dst, c.src, c.colour);
+
+    apvts.state.setProperty (presetProp, preset.name, nullptr);
+}
+
+juce::String SiggisGrandfatherProcessor::getPresetName() const
+{
+    return apvts.state.getProperty (presetProp, "Init").toString();
+}
+
+juce::File SiggisGrandfatherProcessor::getUserPresetFolder()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                   .getChildFile ("Siggis Grandfather").getChildFile ("Presets");
+    dir.createDirectory();
+    return dir;
+}
+
+bool SiggisGrandfatherProcessor::saveUserPreset (const juce::File& file)
+{
+    apvts.state.setProperty (presetProp, file.getFileNameWithoutExtension(), nullptr);
+    auto state = apvts.copyState();
+    if (auto xml = state.createXml())
+        return xml->writeTo (file);
+    return false;
+}
+
+bool SiggisGrandfatherProcessor::loadUserPreset (const juce::File& file)
+{
+    if (auto xml = juce::XmlDocument::parse (file))
+    {
+        if (xml->hasTagName (apvts.state.getType()))
+        {
+            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            forceParametersFromState();
+            apvts.state.setProperty (presetProp, file.getFileNameWithoutExtension(), nullptr);
+            syncPatchFromState();
+            return true;
+        }
+    }
+    return false;
+}
+
+// ============================================================================ State
 void SiggisGrandfatherProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    juce::ValueTree state ("SiggisGrandfather");
-    state.setProperty ("version", JucePlugin_VersionString, nullptr);
+    auto state = apvts.copyState();
+    state.removeChild (state.getChildWithName (learnId), nullptr);
+    juce::ValueTree learn (learnId);
+    for (size_t cc = 0; cc < ccMap.size(); ++cc)
+    {
+        const int idx = ccMap[cc].load();
+        if (auto* p = paramList[idx])
+        {
+            juce::ValueTree m (mapId);
+            m.setProperty (ccProp, (int) cc, nullptr);
+            m.setProperty (paramProp, p->getParameterID(), nullptr);
+            learn.appendChild (m, nullptr);
+        }
+    }
+    state.appendChild (learn, nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
 void SiggisGrandfatherProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    juce::ignoreUnused (getXmlFromBinary (data, sizeInBytes));
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
+        return;
+
+    auto tree = juce::ValueTree::fromXml (*xml);
+    for (auto& c : ccMap) c.store (-1);
+    for (const auto& m : tree.getChildWithName (learnId))
+    {
+        const int cc = m.getProperty (ccProp, -1);
+        const auto id = m.getProperty (paramProp).toString();
+        for (int i = 0; i < paramList.size(); ++i)
+            if (paramList[i] != nullptr && paramList[i]->getParameterID() == id && juce::isPositiveAndBelow (cc, 128))
+                ccMap[(size_t) cc].store (i);
+    }
+    tree.removeChild (tree.getChildWithName (learnId), nullptr);
+
+    apvts.replaceState (tree);
+    forceParametersFromState();
+    syncPatchFromState();
+}
+
+void SiggisGrandfatherProcessor::forceParametersFromState()
+{
+    // replaceState() aktualisiert einen Parameter nur, wenn sich dessen Klartextwert aendert.
+    // Bools/Choices koennen aber normalisierte Zwischenwerte tragen (z.B. 0.24 -> plain 0);
+    // dann bliebe der alte Wert stehen. Deshalb hier jeden Parameter explizit setzen.
+    for (auto* p : paramList)
+    {
+        if (p == nullptr) continue;
+        const float target = p->convertTo0to1 (apvts.getRawParameterValue (p->getParameterID())->load());
+        if (std::abs (p->getValue() - target) > 1.0e-6f)
+            p->setValueNotifyingHost (target);
+    }
+}
+
+juce::AudioProcessorEditor* SiggisGrandfatherProcessor::createEditor()
+{
+    return new SiggisGrandfatherEditor (*this);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

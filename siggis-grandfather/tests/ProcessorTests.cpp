@@ -1,0 +1,234 @@
+#include "PluginProcessor.h"
+#include "TestHelpers.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
+#include <set>
+
+using Catch::Approx;
+
+namespace
+{
+// APVTS/Timer brauchen eine initialisierte JUCE-Laufzeit (MessageManager)
+struct JuceRuntime
+{
+    juce::ScopedJuceInitialiser_GUI init;
+};
+JuceRuntime& runtime()
+{
+    static JuceRuntime r;
+    return r;
+}
+
+std::vector<float> renderNote (SiggisGrandfatherProcessor& proc, int note, int blocks)
+{
+    proc.setPlayConfigDetails (0, 2, 48000.0, 512);
+    proc.prepareToPlay (48000.0, 512);
+    juce::AudioBuffer<float> buf (2, 512);
+    std::vector<float> out;
+    for (int b = 0; b < blocks; ++b)
+    {
+        juce::MidiBuffer midi;
+        if (b == 0 && note >= 0)
+            midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.9f), 100);
+        proc.processBlock (buf, midi);
+        out.insert (out.end(), buf.getReadPointer (0), buf.getReadPointer (0) + 512);
+    }
+    return out;
+}
+
+float paramPlain (SiggisGrandfatherProcessor& proc, const juce::String& id)
+{
+    return proc.apvts.getRawParameterValue (id)->load();
+}
+} // namespace
+
+TEST_CASE ("Parameter: eindeutige IDs, alle automatisierbar", "[params]")
+{
+    runtime();
+    SiggisGrandfatherProcessor proc;
+    std::set<juce::String> ids;
+    for (auto* p : proc.getParameters())
+    {
+        auto* r = dynamic_cast<juce::RangedAudioParameter*> (p);
+        REQUIRE (r != nullptr);
+        CHECK (r->isAutomatable());
+        CHECK (ids.insert (r->getParameterID()).second);
+    }
+    CHECK (ids.size() == 44 + 2 * pid::numSteps);
+}
+
+TEST_CASE ("Presets: Init + 10 Start-Presets mit gueltigen Werten", "[presets]")
+{
+    runtime();
+    SiggisGrandfatherProcessor proc;
+    const auto& all = sgpresets::factoryPresets();
+    REQUIRE (all.size() == 11);
+    CHECK (all[0].name == "Init");
+    CHECK (proc.getNumPrograms() == 11);
+
+    std::set<juce::String> names, categories;
+    for (const auto& p : all)
+    {
+        CHECK (names.insert (p.name).second);
+        categories.insert (p.category);
+        for (const auto& [id, value] : p.values)
+        {
+            auto* param = proc.apvts.getParameter (id);
+            INFO (p.name << ": " << id);
+            REQUIRE (param != nullptr);
+            const auto range = param->getNormalisableRange();
+            CHECK (value >= range.start);
+            CHECK (value <= range.end);
+        }
+    }
+    for (const char* c : { "Sub-Bass", "Rumble", "Sequenz", "Perkussion" })
+        CHECK (categories.count (c) == 1);
+}
+
+TEST_CASE ("Presets: Laden setzt Parameter, Kabel und Namen", "[presets]")
+{
+    runtime();
+    SiggisGrandfatherProcessor proc;
+    int kick = -1;
+    for (int i = 0; i < proc.getNumPrograms(); ++i)
+        if (proc.getProgramName (i) == "Deep Kick") kick = i;
+    REQUIRE (kick > 0);
+
+    proc.setCurrentProgram (kick);
+    CHECK (proc.getCurrentProgram() == kick);
+    CHECK (proc.getPresetName() == "Deep Kick");
+    CHECK (paramPlain (proc, pid::mod_pitch) == Approx (0.85f).margin (1e-4));
+    CHECK (paramPlain (proc, pid::env_sustain) == Approx (0.0f));
+    CHECK (proc.getPatch().sourceFor (sg::Dst::Osc1Pitch) == int (sg::Src::Env));
+
+    // Zurueck auf Init: alle Defaults, keine Kabel
+    proc.setCurrentProgram (0);
+    CHECK (paramPlain (proc, pid::mod_pitch) == Approx (0.0f));
+    CHECK (paramPlain (proc, pid::vcf_cutoff) == Approx (1200.0f).epsilon (1e-3));
+    for (int d = 0; d < sg::numDst; ++d)
+        CHECK_FALSE (proc.getPatch().isPatched (sg::Dst (d)));
+}
+
+TEST_CASE ("State: Roundtrip mit Parametern, Kabeln und MIDI-Learn", "[state]")
+{
+    runtime();
+    juce::MemoryBlock blob;
+    {
+        SiggisGrandfatherProcessor a;
+        a.apvts.getParameter (pid::vcf_cutoff)->setValueNotifyingHost (0.25f);
+        a.apvts.getParameter (pid::osc2_semi)->setValueNotifyingHost (0.75f);
+        a.connectCable (sg::Dst::VcfMod2, sg::Src::Osc2, 0xff5e8c6a);
+        a.connectCable (sg::Dst::AttIn, sg::Src::Env, 0xffa4453b);
+
+        // MIDI-Learn: CC 74 auf Cutoff anlernen
+        int cutoffIndex = -1;
+        auto params = a.getParameters();
+        for (int i = 0; i < params.size(); ++i)
+            if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (params[i]))
+                if (r->getParameterID() == pid::vcf_cutoff) cutoffIndex = i;
+        a.startMidiLearn (cutoffIndex);
+        a.setPlayConfigDetails (0, 2, 48000.0, 64);
+        a.prepareToPlay (48000.0, 64);
+        juce::AudioBuffer<float> buf (2, 64);
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 74, 64), 0);
+        a.processBlock (buf, midi);
+        CHECK (a.getLearnedCc (cutoffIndex) == 74);
+
+        a.getStateInformation (blob);
+    }
+
+    SiggisGrandfatherProcessor b;
+    b.setStateInformation (blob.getData(), (int) blob.getSize());
+    CHECK (b.apvts.getParameter (pid::vcf_cutoff)->getValue() == Approx (0.25f).margin (1e-4));
+    CHECK (b.apvts.getParameter (pid::osc2_semi)->getValue() == Approx (0.75f).margin (1e-4));
+    CHECK (b.getPatch().sourceFor (sg::Dst::VcfMod2) == int (sg::Src::Osc2));
+    CHECK (b.getPatch().sourceFor (sg::Dst::AttIn) == int (sg::Src::Env));
+    CHECK (b.getCableColour (sg::Dst::VcfMod2) == 0xff5e8c6au);
+    CHECK_FALSE (b.getPatch().isPatched (sg::Dst::VcfIn));
+
+    int cutoffIndex = -1;
+    auto params = b.getParameters();
+    for (int i = 0; i < params.size(); ++i)
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (params[i]))
+            if (r->getParameterID() == pid::vcf_cutoff) cutoffIndex = i;
+    CHECK (b.getLearnedCc (cutoffIndex) == 74);
+}
+
+TEST_CASE ("State: Bools mit normalisierten Zwischenwerten werden korrekt wiederhergestellt", "[state]")
+{
+    // Nachstellung des pluginval-Tests "Plugin state restoration"
+    runtime();
+    SiggisGrandfatherProcessor proc;
+    auto* sync = proc.apvts.getParameter (pid::osc_sync);
+    auto* gate = proc.apvts.getParameter (pid::seqGate (0));
+    sync->setValueNotifyingHost (0.0f);
+    gate->setValueNotifyingHost (1.0f);
+    juce::MemoryBlock blob;
+    proc.getStateInformation (blob);
+
+    sync->setValueNotifyingHost (0.24f);  // plain bleibt 0
+    gate->setValueNotifyingHost (0.66f);  // plain bleibt 1
+    proc.setStateInformation (blob.getData(), (int) blob.getSize());
+    CHECK (sync->getValue() == Approx (0.0f).margin (1e-6));
+    CHECK (gate->getValue() == Approx (1.0f).margin (1e-6));
+}
+
+TEST_CASE ("State: Kabel ziehen stellt die Normalverbindung wieder her", "[state]")
+{
+    runtime();
+    SiggisGrandfatherProcessor proc;
+    CHECK (proc.getPatch().effectiveSource (sg::Dst::VcfMod1) == int (sg::Src::Env));
+    proc.connectCable (sg::Dst::VcfMod1, sg::Src::Lfo, sgpresets::cableColours[0]);
+    CHECK (proc.getPatch().effectiveSource (sg::Dst::VcfMod1) == int (sg::Src::Lfo));
+    proc.disconnectCable (sg::Dst::VcfMod1);
+    CHECK (proc.getPatch().effectiveSource (sg::Dst::VcfMod1) == int (sg::Src::Env));
+}
+
+TEST_CASE ("User-Preset: Speichern und Laden ueber Datei", "[presets]")
+{
+    runtime();
+    const auto file = juce::File::createTempFile (".sgpreset");
+    {
+        SiggisGrandfatherProcessor a;
+        a.apvts.getParameter (pid::vcf_res)->setValueNotifyingHost (0.66f);
+        a.connectCable (sg::Dst::Osc1Pw, sg::Src::Lfo, sgpresets::cableColours[2]);
+        REQUIRE (a.saveUserPreset (file));
+    }
+    SiggisGrandfatherProcessor b;
+    REQUIRE (b.loadUserPreset (file));
+    CHECK (b.apvts.getParameter (pid::vcf_res)->getValue() == Approx (0.66f).margin (1e-4));
+    CHECK (b.getPatch().sourceFor (sg::Dst::Osc1Pw) == int (sg::Src::Lfo));
+    CHECK (b.getPresetName() == file.getFileNameWithoutExtension());
+    file.deleteFile();
+}
+
+TEST_CASE ("Processor: Stille ohne Noten, Klang mit Note, alles endlich", "[processor]")
+{
+    runtime();
+    SiggisGrandfatherProcessor proc;
+    const auto silent = renderNote (proc, -1, 20);
+    CHECK (sgtest::rms (silent) == 0.0f);
+
+    SiggisGrandfatherProcessor proc2;
+    const auto sound = renderNote (proc2, 36, 40);
+    CHECK (sgtest::rms (sound) > 0.01f);
+    CHECK (sgtest::allFiniteNoDenormals (sound));
+}
+
+TEST_CASE ("Processor: alle Factory-Presets klingen ohne NaN", "[processor][presets]")
+{
+    runtime();
+    for (int i = 0; i < (int) sgpresets::factoryPresets().size(); ++i)
+    {
+        SiggisGrandfatherProcessor proc;
+        proc.setCurrentProgram (i);
+        const auto out = renderNote (proc, 36, 60);
+        INFO ("Preset " << proc.getProgramName (i));
+        CHECK (sgtest::allFiniteNoDenormals (out));
+        float peak = 0.0f;
+        for (float v : out) peak = std::max (peak, std::abs (v));
+        CHECK (peak < 2.0f);
+    }
+}

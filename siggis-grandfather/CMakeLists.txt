@@ -43,13 +43,13 @@ juce_add_plugin(SiggisGrandfather
     VST3_CATEGORIES             Instrument Synth
     COPY_PLUGIN_AFTER_BUILD     FALSE)
 
-set(SG_DSP_SOURCES
-    src/dsp/SynthEngine.cpp)
-
-target_sources(SiggisGrandfather PRIVATE
-    ${SG_DSP_SOURCES}
+set(SG_SOURCES
+    src/dsp/SynthEngine.cpp
+    src/Presets.cpp
     src/PluginProcessor.cpp
     src/PluginEditor.cpp)
+
+target_sources(SiggisGrandfather PRIVATE ${SG_SOURCES})
 
 target_include_directories(SiggisGrandfather PRIVATE src)
 
@@ -77,18 +77,23 @@ if(SG_BUILD_TESTS)
         EXCLUDE_FROM_ALL)
     FetchContent_MakeAvailable(Catch2)
 
+    # Die Tests kompilieren die Plugin-Quellen selbst mit (wie Pamplejuce), damit auch
+    # Processor, State und Presets ohne Host testbar sind.
     juce_add_console_app(SgTests PRODUCT_NAME "SgTests")
     target_sources(SgTests PRIVATE
-        ${SG_DSP_SOURCES}
-        tests/DspTests.cpp)
+        ${SG_SOURCES}
+        tests/DspTests.cpp
+        tests/ProcessorTests.cpp)
     target_include_directories(SgTests PRIVATE src tests)
     target_compile_definitions(SgTests PRIVATE
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
-        JUCE_STANDALONE_APPLICATION=1)
+        JUCE_STANDALONE_APPLICATION=1
+        JucePlugin_Name="Siggis Grandfather"
+        JucePlugin_VersionString="${PROJECT_VERSION}")
     target_link_libraries(SgTests PRIVATE
+        juce::juce_audio_utils
         juce::juce_dsp
-        juce::juce_audio_basics
         Catch2::Catch2WithMain
         juce::juce_recommended_config_flags)
 
