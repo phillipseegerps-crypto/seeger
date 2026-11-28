@@ -1,0 +1,38 @@
+name: Siggis Grandfather
+
+on:
+  push:
+    paths: ["siggis-grandfather/**", ".github/workflows/siggis-grandfather.yml"]
+  pull_request:
+    paths: ["siggis-grandfather/**", ".github/workflows/siggis-grandfather.yml"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: siggis-grandfather
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (MSVC, x64)
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel
+
+      - name: pluginval (strictness 10)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pv
+          ./pv/pluginval.exe --strictness-level 10 --validate-in-process "build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SiggisGrandfather-Windows-x64
+          path: |
+            siggis-grandfather/build/SiggisGrandfather_artefacts/Release/VST3/
+            siggis-grandfather/build/SiggisGrandfather_artefacts/Release/Standalone/*.exe
