@@ -97,13 +97,14 @@ private:
     struct Frame
     {
         float pitch, cutoffOct, res, vcaAmt, pw1, pw2, m1, m2, mn;
-        float envAmt, lfoAmt, pitchDepth, atten, gHp;
+        float envAmt, lfoAmt, pitchDepth, atten, GHp;
         float lfo, env, kb, vel, gate;
     };
     /** Fertige Steuerwerte fuer Oszillatoren, Filter und VCA. */
     struct Controls
     {
-        float inc1, inc2, pw1, pw2, g, k, vca;
+        float inc1, inc2, pw1, pw2, vca;
+        LadderFilter::Coeffs ladder;
     };
 
     void renderSubBlock (float* outL, float* outR, int n) noexcept;

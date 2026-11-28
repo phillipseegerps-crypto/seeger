@@ -238,8 +238,8 @@ SynthEngine::Controls SynthEngine::computeControls (const Frame& f, const float*
     c.pw2 = f.pw2 + 0.45f * in (Dst::Osc2Pw);
 
     const float cutoffOct = f.cutoffOct + 7.0f * f.envAmt * in (Dst::VcfMod1) + 4.0f * f.lfoAmt * in (Dst::VcfMod2);
-    c.g = prewarp (std::exp2 (std::clamp (cutoffOct, 3.0f, 15.0f)), fsOs);
-    c.k = std::clamp (f.res + 0.5f * in (Dst::VcfRes), 0.0f, 1.0f) * 4.2f;
+    c.ladder = LadderFilter::makeCoeffs (prewarp (std::exp2 (std::clamp (cutoffOct, 3.0f, 15.0f)), fsOs),
+                                         std::clamp (f.res + 0.5f * in (Dst::VcfRes), 0.0f, 1.0f) * 4.2f);
     c.vca = std::clamp ((1.0f - f.vcaAmt) + f.vcaAmt * in (Dst::VcaCv), 0.0f, 1.5f);
     return c;
 }
@@ -297,7 +297,8 @@ void SynthEngine::renderSubBlock (float* outL, float* outR, int n) noexcept
         f.lfoAmt = lfoAmtSm.next();
         f.pitchDepth = pitchDepthSm.next();
         f.atten = attenSm.next();
-        f.gHp = prewarp (std::exp2 (hpLog2.next()), fsOs);
+        const float gHp = prewarp (std::exp2 (hpLog2.next()), fsOs);
+        f.GHp = gHp / (1.0f + gHp);
 
         if (! audioRateMod)
             controls[(size_t) i] = computeControls (f, lastAudio.data(), invFsOs, fsOs);
@@ -327,8 +328,8 @@ void SynthEngine::renderSubBlock (float* outL, float* outR, int n) noexcept
         lastAudio = { o1, o2, nz, mix };
 
         const float filterIn = vcfInSrc == int (Src::Mix) ? mix : sourceValue (vcfInSrc, f, lastAudio.data());
-        float y = ladder.process (filterIn, c.g, c.k);
-        y = highpass.process (y, f.gHp);
+        float y = ladder.process (filterIn, c.ladder);
+        y = highpass.processG (y, f.GHp);
         return driveStage.process (y * c.vca); // Drive nach dem VCA, im Oversampling
     };
 

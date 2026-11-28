@@ -25,20 +25,32 @@ class LadderFilter
 public:
     void reset() noexcept { s[0] = s[1] = s[2] = s[3] = 0.0f; }
 
-    /** g = prewarp(fc, fs), k = Resonanz 0..~4.2 (4 = Selbstoszillationsgrenze). */
-    float process (float x, float g, float k) noexcept
+    /** Pro Basis-Sample vorberechnete Koeffizienten (spart Divisionen im Oversampling-Pfad). */
+    struct Coeffs
     {
-        const float G = g / (1.0f + g);
-        const float invOnePlusG = 1.0f / (1.0f + g);
+        float G = 0.0f, k = 0.0f, invDen = 1.0f, inGain = 1.0f;
+    };
+    static Coeffs makeCoeffs (float g, float k) noexcept
+    {
+        Coeffs c;
+        c.G = g / (1.0f + g);
+        c.k = k;
+        const float G2 = c.G * c.G;
+        c.invDen = 1.0f / (1.0f + k * G2 * G2);
+        c.inGain = 1.0f + 0.35f * k; // Bass-Teilkompensation bei hoher Resonanz
+        return c;
+    }
 
-        // Summe der Zustandsbeitraege der 4 Stufen zum Ausgang (lineare Loesung)
-        const float G2 = G * G, G3 = G2 * G, G4 = G3 * G;
+    /** g = prewarp(fc, fs), k = Resonanz 0..~4.2 (4 = Selbstoszillationsgrenze). */
+    float process (float x, float g, float k) noexcept { return process (x, makeCoeffs (g, k)); }
+
+    float process (float x, const Coeffs& c) noexcept
+    {
+        const float G = c.G;
+        const float invOnePlusG = 1.0f - G; // = 1 / (1 + g)
+        const float G2 = G * G, G3 = G2 * G;
         const float S = (G3 * s[0] + G2 * s[1] + G * s[2] + s[3]) * invOnePlusG;
-
-        // Bass-Teilkompensation bei hoher Resonanz (klassischer Ladder verliert Pegel)
-        const float xin = x * (1.0f + 0.35f * k);
-        float u = (xin - k * S) / (1.0f + k * G4);
-        u = fastTanh (u);
+        float u = fastTanh ((x * c.inGain - c.k * S) * c.invDen);
 
         float y = u;
         for (int i = 0; i < 4; ++i)
@@ -60,9 +72,10 @@ class OnePoleHighpass
 {
 public:
     void reset() noexcept { s = 0.0f; }
-    float process (float x, float g) noexcept
+    float process (float x, float g) noexcept { return processG (x, g / (1.0f + g)); }
+    /** Mit vorberechnetem G = g / (1 + g). */
+    float processG (float x, float G) noexcept
     {
-        const float G = g / (1.0f + g);
         const float v = (x - s) * G;
         const float lp = v + s;
         s = killDenormal (lp + v);
