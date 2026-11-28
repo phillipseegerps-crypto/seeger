@@ -42,6 +42,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void parentHierarchyChanged() override;
 
     /** Rendert das Panel offscreen (fuer Entwurfs-PNGs und Doku). */
     juce::Image renderSnapshot (float scale);

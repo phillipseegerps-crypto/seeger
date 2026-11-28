@@ -89,7 +89,8 @@ if(SG_BUILD_TESTS)
         ${SG_SOURCES}
         tests/DspTests.cpp
         tests/ProcessorTests.cpp
-        tests/ModTests.cpp)
+        tests/ModTests.cpp
+        tests/SeqTests.cpp)
     target_include_directories(SgTests PRIVATE src tests)
     target_compile_definitions(SgTests PRIVATE
         JUCE_WEB_BROWSER=0

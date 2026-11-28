@@ -217,6 +217,87 @@ TEST_CASE ("Processor: Stille ohne Noten, Klang mit Note, alles endlich", "[proc
     CHECK (sgtest::allFiniteNoDenormals (sound));
 }
 
+namespace
+{
+/** Simulierter Host-Transport. */
+struct FakePlayHead final : juce::AudioPlayHead
+{
+    double bpm = 140.0, ppq = 0.0;
+    bool playing = true;
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo info;
+        info.setBpm (bpm);
+        info.setPpqPosition (ppq);
+        info.setIsPlaying (playing);
+        return info;
+    }
+};
+} // namespace
+
+TEST_CASE ("Processor: Sequencer-Preset laeuft synchron zum Host", "[processor][seq]")
+{
+    runtime();
+    SiggisGrandfatherProcessor proc;
+    int hypno = -1;
+    for (int i = 0; i < proc.getNumPrograms(); ++i)
+        if (proc.getProgramName (i) == "Hypno 140") hypno = i;
+    REQUIRE (hypno > 0);
+    proc.setCurrentProgram (hypno);
+
+    FakePlayHead head;
+    proc.setPlayHead (&head);
+    proc.setPlayConfigDetails (0, 2, 48000.0, 512);
+    proc.prepareToPlay (48000.0, 512);
+
+    juce::AudioBuffer<float> buf (2, 512);
+    std::vector<float> out;
+    std::set<int> stepsSeen;
+    for (int b = 0; b < 200; ++b)
+    {
+        juce::MidiBuffer midi;
+        if (b == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 36, 0.9f), 0);
+        proc.processBlock (buf, midi);
+        out.insert (out.end(), buf.getReadPointer (0), buf.getReadPointer (0) + 512);
+        stepsSeen.insert (proc.uiSeqStep.load());
+        head.ppq += 512.0 * head.bpm / 60.0 / 48000.0;
+    }
+    CHECK (sgtest::rms (out) > 0.005f);
+    CHECK (sgtest::allFiniteNoDenormals (out));
+    CHECK (stepsSeen.size() >= 8); // ~2 Sekunden bei 140 BPM = ~18 Sechzehntel
+    proc.setPlayHead (nullptr);
+}
+
+TEST_CASE ("Processor: LFO-Host-Sync folgt der Songposition", "[processor][lfo]")
+{
+    runtime();
+    SiggisGrandfatherProcessor proc;
+    proc.apvts.getParameter (pid::lfo_sync)->setValueNotifyingHost (1.0f);
+    // Division 1/1 (Index 2): ein Zyklus pro Takt; Dreieck
+    auto* div = proc.apvts.getParameter (pid::lfo_div);
+    div->setValueNotifyingHost (div->convertTo0to1 (2.0f));
+
+    FakePlayHead head;
+    head.bpm = 120.0;
+    proc.setPlayHead (&head);
+    proc.setPlayConfigDetails (0, 2, 48000.0, 64);
+    proc.prepareToPlay (48000.0, 64);
+    juce::AudioBuffer<float> buf (2, 64);
+
+    auto lfoAt = [&] (double ppq)
+    {
+        head.ppq = ppq;
+        juce::MidiBuffer midi;
+        proc.processBlock (buf, midi);
+        return proc.uiLfoValue.load();
+    };
+    // Dreieck: Phase 0 -> -1, Phase 0.5 (2 Viertel) -> +1, Phase 0.25 -> 0
+    CHECK (lfoAt (0.0) == Approx (-1.0f).margin (0.02f));
+    CHECK (lfoAt (2.0) == Approx (1.0f).margin (0.02f));
+    CHECK (lfoAt (5.0) == Approx (0.0f).margin (0.02f)); // 5 Viertel = Phase 0.25
+    proc.setPlayHead (nullptr);
+}
+
 TEST_CASE ("Processor: alle Factory-Presets klingen ohne NaN", "[processor][presets]")
 {
     runtime();

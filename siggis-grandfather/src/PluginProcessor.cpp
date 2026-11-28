@@ -53,6 +53,8 @@ SiggisGrandfatherProcessor::~SiggisGrandfatherProcessor()
 void SiggisGrandfatherProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     engine.prepare (sampleRate, samplesPerBlock);
+    sequencer.prepare (sampleRate);
+    sequencedMidi.ensureSize (8192);
     updateEngineParams();
     engine.reset();
     lastLatency = engine.getLatencySamples();
@@ -136,16 +138,63 @@ void SiggisGrandfatherProcessor::handleMidi (const juce::MidiMessage& m) noexcep
     }
 }
 
+sg::Sequencer::Transport SiggisGrandfatherProcessor::readTransport() const noexcept
+{
+    sg::Sequencer::Transport t;
+    if (auto* head = getPlayHead())
+    {
+        if (const auto pos = head->getPosition())
+        {
+            if (const auto bpm = pos->getBpm())
+                t.bpm = juce::jlimit (20.0, 400.0, *bpm);
+            if (const auto ppq = pos->getPpqPosition())
+            {
+                t.ppqAtStart = *ppq;
+                t.playing = pos->getIsPlaying();
+            }
+        }
+    }
+    return t;
+}
+
 void SiggisGrandfatherProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     updateEngineParams();
 
     const int numSamples = buffer.getNumSamples();
+    const auto transport = readTransport();
+
+    // LFO-Host-Sync: Rate aus dem Tempo, Phase an der Songposition ausrichten
+    if (pLfoSync->load() > 0.5f)
+    {
+        const int div = juce::jlimit (0, (int) std::size (sgparams::lfoDivBeats) - 1, int (pLfoDiv->load()));
+        const double beats = sgparams::lfoDivBeats[div];
+        engine.setLfoRate (float (transport.bpm / 60.0 / beats));
+        if (transport.playing)
+            engine.setLfoPhase (float (std::fmod (transport.ppqAtStart / beats, 1.0)));
+    }
+
+    // Arp/Sequencer formt den MIDI-Strom um (sample-genau)
+    sg::Sequencer::Settings s;
+    s.mode = sg::Sequencer::Mode (juce::jlimit (0, 5, int (pArpMode->load())));
+    s.stepBeats = sgparams::arpRateBeats[juce::jlimit (0, (int) std::size (sgparams::arpRateBeats) - 1, int (pArpRate->load()))];
+    s.octaves = int (pArpOct->load());
+    s.gate = pArpGate->load();
+    s.length = int (pSeqLen->load());
+    s.swing = pSwing->load();
+    for (int i = 0; i < pid::numSteps; ++i)
+    {
+        s.pitch[(size_t) i] = int (pSeqStep[(size_t) i]->load());
+        s.gates[(size_t) i] = pSeqGate[(size_t) i]->load() > 0.5f;
+    }
+    sequencer.setSettings (s);
+    sequencer.process (midi, sequencedMidi, numSamples, transport);
+
     float* out = buffer.getWritePointer (0);
     int pos = 0;
 
-    for (const auto meta : midi)
+    for (const auto meta : sequencedMidi)
     {
         const int eventPos = juce::jlimit (0, numSamples, meta.samplePosition);
         if (eventPos > pos)
@@ -162,6 +211,7 @@ void SiggisGrandfatherProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         buffer.copyFrom (ch, 0, buffer, 0, 0, numSamples);
 
     midi.clear();
+    uiSeqStep.store (sequencer.getCurrentStep());
     uiGate.store (engine.isGateOpen());
     uiLfoValue.store (engine.getLfoValue());
     uiEnvValue.store (engine.getEnvValue());

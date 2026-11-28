@@ -3,6 +3,7 @@
 #include "Parameters.h"
 #include "Presets.h"
 #include "dsp/Patch.h"
+#include "dsp/Sequencer.h"
 #include "dsp/SynthEngine.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -76,12 +77,15 @@ public:
 private:
     void timerCallback() override;
     void updateEngineParams() noexcept;
+    sg::Sequencer::Transport readTransport() const noexcept;
     void handleMidi (const juce::MidiMessage& m) noexcept;
     void syncPatchFromState();
     void forceParametersFromState();
     juce::ValueTree getPatchTree();
 
     sg::SynthEngine engine;
+    sg::Sequencer sequencer;
+    juce::MidiBuffer sequencedMidi;
     sg::PatchState patch;
     int currentProgram = 0;
 

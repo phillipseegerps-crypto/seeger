@@ -73,6 +73,8 @@ public:
 
     /** LFO-Phase fuer Host-Sync setzen (0..1). */
     void setLfoPhase (float p) noexcept { lfo.setPhase (p); }
+    /** LFO-Rate direkt setzen (Host-Sync, ueberschreibt EngineParams::lfoRate bis zum naechsten setParams). */
+    void setLfoRate (float hz) noexcept { params.lfoRate = hz; }
 
     /** Rendert numSamples Mono-Samples nach out (wird ueberschrieben). */
     void render (float* out, int numSamples) noexcept;

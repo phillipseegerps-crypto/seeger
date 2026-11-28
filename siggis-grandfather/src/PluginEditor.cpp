@@ -208,6 +208,21 @@ void SiggisGrandfatherEditor::resized()
     processor.setUiScale (s);
 }
 
+void SiggisGrandfatherEditor::parentHierarchyChanged()
+{
+    // Diagnose-Schalter fuer CI ohne GPU: SG_SOFTWARE_RENDERER=1 erzwingt den Software-Renderer
+    if (juce::SystemStats::getEnvironmentVariable ("SG_SOFTWARE_RENDERER", {}) != "1")
+        return;
+    if (auto* peer = getPeer())
+    {
+        const auto engines = peer->getAvailableRenderingEngines();
+        std::fprintf (stderr, "[SiggisGrandfather] Renderer: %s (aktiv: %d) -> erzwinge 0\n",
+                      engines.joinIntoString (", ").toRawUTF8(), peer->getCurrentRenderingEngine());
+        if (! engines.isEmpty())
+            peer->setCurrentRenderingEngine (0);
+    }
+}
+
 void SiggisGrandfatherEditor::timerCallback()
 {
     content.updateIndicators();
