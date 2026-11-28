@@ -16,22 +16,32 @@ void PanelBackground::paint (juce::Graphics& g)
     paintWood (g, all.withWidth ((float) cheekWidth), 0x5eed1234u);
     paintWood (g, all.withLeft (all.getRight() - (float) cheekWidth), 0x0ddba11u);
 
-    paintSection (g, area::vco1, "VCO 1");
-    paintSection (g, area::vco2, "VCO 2");
-    paintSection (g, area::mixer, "MIXER");
-    paintSection (g, area::filter, "FILTER");
-    paintSection (g, area::output, "VCA / OUTPUT");
-    paintSection (g, area::env, "ENVELOPE");
-    paintSection (g, area::lfo, "LFO");
-    paintSection (g, area::seq, "ARP / SEQUENCER");
-    paintSection (g, area::util, "UTIL");
-    paintSection (g, area::patch, "PATCH");
+    // Helle Kopf- und Fussleiste
+    const auto inner = all.reduced ((float) cheekWidth, 0.0f);
+    for (auto strip : { inner.withHeight (66.0f), inner.withTop (inner.getBottom() - 20.0f) })
+    {
+        g.setGradientFill (juce::ColourGradient (headerLight.brighter (0.06f), strip.getX(), strip.getY(),
+                                                 headerLight.darker (0.08f), strip.getX(), strip.getBottom(), false));
+        g.fillRect (strip);
+    }
+    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.fillRect (inner.getX(), 66.0f, inner.getWidth(), 1.5f);
+
+    paintSection (g, area::vco1, "VCO 1", field::oscillator);
+    paintSection (g, area::vco2, "VCO 2", field::oscillator);
+    paintSection (g, area::mixer, "MIXER", field::mixer);
+    paintSection (g, area::filter, "FILTER", field::filter);
+    paintSection (g, area::output, "VCA / OUTPUT", field::amp);
+    paintSection (g, area::env, "ENVELOPE", field::amp);
+    paintSection (g, area::lfo, "LFO", field::modulation);
+    paintSection (g, area::seq, "ARP / SEQUENCER", field::modulation);
+    paintSection (g, area::util, "UTILITIES", field::modulation);
 
     // Signalfluss-Pfeile zwischen den Sektionen der oberen Reihe
     g.setColour (boneDim);
     for (const auto& r : { area::vco2, area::mixer, area::filter, area::output })
     {
-        const float x = (float) r.getX() - 4.0f, y = (float) r.getY() + 14.0f;
+        const float x = (float) r.getX() - 4.0f, y = (float) r.getY() + 12.0f;
         juce::Path arrow;
         arrow.addTriangle (x - 3.0f, y - 3.5f, x - 3.0f, y + 3.5f, x + 2.5f, y);
         g.fillPath (arrow);
@@ -43,8 +53,8 @@ void PanelBackground::paint (juce::Graphics& g)
     // Schrauben in den Panelecken
     paintScrew (g, { 54.0f, 14.0f }, 0.4f);
     paintScrew (g, { 1426.0f, 14.0f }, 1.3f);
-    paintScrew (g, { 54.0f, 766.0f }, 2.1f);
-    paintScrew (g, { 1426.0f, 766.0f }, 0.9f);
+    paintScrew (g, { 54.0f, 890.0f }, 2.1f);
+    paintScrew (g, { 1426.0f, 890.0f }, 0.9f);
 
     paintLogo (g);
     paintBadge (g);
@@ -128,29 +138,28 @@ void PanelBackground::paintWood (juce::Graphics& g, juce::Rectangle<float> a, ju
     g.drawRect (a, 1.0f);
 }
 
-void PanelBackground::paintSection (juce::Graphics& g, juce::Rectangle<int> area, const juce::String& title)
+void PanelBackground::paintSection (juce::Graphics& g, juce::Rectangle<int> area, const juce::String& title,
+                                    juce::Colour colour)
 {
     using namespace theme;
     const auto r = area.toFloat();
-    const float titleW = lettering::measure (title, 8.0f, 0.24f);
 
-    // Rahmenlinie mit Luecke fuer den Titel
-    juce::Path frame;
-    const float tx = r.getX() + 12.0f;
-    frame.startNewSubPath (tx - 4.0f, r.getY());
-    frame.lineTo (r.getX() + 4.0f, r.getY());
-    frame.quadraticTo (r.getX(), r.getY(), r.getX(), r.getY() + 4.0f);
-    frame.lineTo (r.getX(), r.getBottom() - 4.0f);
-    frame.quadraticTo (r.getX(), r.getBottom(), r.getX() + 4.0f, r.getBottom());
-    frame.lineTo (r.getRight() - 4.0f, r.getBottom());
-    frame.quadraticTo (r.getRight(), r.getBottom(), r.getRight(), r.getBottom() - 4.0f);
-    frame.lineTo (r.getRight(), r.getY() + 4.0f);
-    frame.quadraticTo (r.getRight(), r.getY(), r.getRight() - 4.0f, r.getY());
-    frame.lineTo (tx + titleW + 6.0f, r.getY());
-    g.setColour (boneFaint);
-    g.strokePath (frame, juce::PathStrokeType (1.0f));
+    // Farbfeld mit leichtem Verlauf und Schatten
+    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.fillRoundedRectangle (r.translated (0.0f, 2.0f), 5.0f);
+    g.setGradientFill (juce::ColourGradient (colour.brighter (0.10f), r.getX(), r.getY(),
+                                             colour.darker (0.12f), r.getX(), r.getBottom(), false));
+    g.fillRoundedRectangle (r, 5.0f);
 
-    lettering::draw (g, title, { tx, r.getY() - 6.0f, titleW + 2.0f, 12.0f }, 8.0f,
+    // Buchsenleiste unten, etwas dunkler abgesetzt
+    const auto strip = r.withTop (r.getBottom() - (float) jackStrip);
+    g.setColour (colour.darker (0.55f).withAlpha (0.85f));
+    g.fillRoundedRectangle (strip.reduced (5.0f, 4.0f), 4.0f);
+
+    g.setColour (juce::Colours::white.withAlpha (0.10f));
+    g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
+
+    lettering::draw (g, title, { r.getX() + 10.0f, r.getY() + 5.0f, r.getWidth() - 20.0f, 12.0f }, 8.0f,
                      juce::Justification::left, bone, 1.25f, 0.24f);
 }
 
@@ -178,26 +187,26 @@ void PanelBackground::paintLogo (juce::Graphics& g)
     auto pa = lettering::makePath (a, x, y, cap, tr);
     auto pb = lettering::makePath (b, x + wa + cap * 0.9f, y, cap, tr);
 
-    g.setColour (juce::Colours::black.withAlpha (0.5f));
-    g.strokePath (pa, stroke, juce::AffineTransform::translation (0.0f, 1.2f));
-    g.strokePath (pb, stroke, juce::AffineTransform::translation (0.0f, 1.2f));
-    g.setColour (bone);
+    g.setColour (juce::Colours::white.withAlpha (0.5f));
+    g.strokePath (pa, stroke, juce::AffineTransform::translation (0.0f, 1.0f));
+    g.strokePath (pb, stroke, juce::AffineTransform::translation (0.0f, 1.0f));
+    g.setColour (ink);
     g.strokePath (pa, stroke);
-    g.setColour (copper);
+    g.setColour (copper.darker (0.25f));
     g.strokePath (pb, stroke);
 
     const float total = wa + cap * 0.9f + lettering::measure (b, cap, tr);
     g.setColour (copper.withAlpha (0.8f));
     g.fillRect (x, y + cap + 7.0f, total, 1.4f);
     lettering::draw (g, "MONOPHONIC SEMI-MODULAR SYNTHESIZER", { x, y + cap + 11.0f, total, 10.0f }, 5.5f,
-                     juce::Justification::left, boneDim, 0.9f, 0.42f);
+                     juce::Justification::left, ink.withAlpha (0.7f), 0.9f, 0.42f);
 }
 
 void PanelBackground::paintBadge (juce::Graphics& g)
 {
     using namespace theme;
     // Kleines Metall-Badge unten rechts mit "seeger" in Kleinbuchstaben
-    const juce::Rectangle<float> r (1336.0f, 745.0f, 82.0f, 24.0f);
+    const juce::Rectangle<float> r (1336.0f, 880.5f, 76.0f, 19.0f);
     g.setColour (juce::Colours::black.withAlpha (0.4f));
     g.fillRoundedRectangle (r.translated (0.0f, 1.5f), 3.0f);
     g.setGradientFill (juce::ColourGradient (juce::Colour (0xffc58a52), r.getX(), r.getY(),
@@ -206,7 +215,7 @@ void PanelBackground::paintBadge (juce::Graphics& g)
     g.setColour (juce::Colours::black.withAlpha (0.35f));
     g.drawRoundedRectangle (r.reduced (1.5f), 2.0f, 0.8f);
 
-    const float cap = 14.0f;
+    const float cap = 12.0f;
     const juce::String text = "seeger";
     const float w = lettering::measure (text, cap, 0.10f);
     // Kleinbuchstaben liegen zwischen 0.4 und 1.0 (g: bis 1.3) der Versalhoehe

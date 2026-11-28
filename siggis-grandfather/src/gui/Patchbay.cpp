@@ -9,6 +9,13 @@ constexpr float holeRadius = 11.0f;
 } // namespace
 
 // ============================================================================ Jack
+bool Jack::hitTest (int x, int y)
+{
+    // Nur Loch + Beschriftung, damit sich eng stehende Buchsen nicht gegenseitig verdecken
+    return juce::Point<float> ((float) x, (float) y).getDistanceFrom (holeCentre()) < holeRadius + 5.0f
+        || (y > 26 && std::abs ((float) x - holeCentre().x) < 24.0f);
+}
+
 Jack::Jack (Patchbay& o, bool isInput, int i) : input (isInput), index (i), owner (o)
 {
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
@@ -124,7 +131,9 @@ void CableLayer::drawCable (juce::Graphics& g, juce::Point<float> a, juce::Point
     const float sag = 22.0f + 0.32f * dist + sagOffset;
     juce::Path p;
     p.startNewSubPath (a);
-    p.cubicTo (a.translated (0.0f, sag), b.translated (0.0f, sag), b);
+    // Fast senkrechte Kabel bekommen einen seitlichen Bogen, damit sie nicht wie ein Stab wirken
+    const float bow = std::abs (b.x - a.x) < 60.0f ? 34.0f + 0.12f * dist : 0.0f;
+    p.cubicTo (a.translated (bow, sag), b.translated (bow, sag), b);
 
     const juce::PathStrokeType stroke (5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
     g.setColour (juce::Colours::black.withAlpha (0.35f));
@@ -174,24 +183,36 @@ void CableLayer::paint (juce::Graphics& g)
 }
 
 // ============================================================================ Patchbay
-Patchbay::Patchbay (SiggisGrandfatherProcessor& p, juce::Component& par, juce::Rectangle<int> area)
+Patchbay::Patchbay (SiggisGrandfatherProcessor& p, juce::Component& par)
     : processor (p), parent (par)
 {
-    // Spalten: Eingaenge links, Ausgaenge rechts; 12 Reihen
-    for (int i = 0; i < sg::numDst; ++i)
+    using namespace theme::area;
+    using sg::Dst;
+    using sg::Src;
+    inputs.resize ((size_t) sg::numDst);
+    outputs.resize ((size_t) sg::numSrc);
+
+    // Buchsen sitzen in der Leiste der Sektion, zu der sie gehoeren (x = Lochmitte relativ zur Sektion)
+    auto place = [this] (bool input, int index, juce::Rectangle<int> section, int x)
     {
-        auto j = std::make_unique<Jack> (*this, true, i);
-        j->setBounds (area.getX() + 42 - jackW / 2, area.getY() + 46 + i * 51, jackW, jackH);
+        auto j = std::make_unique<Jack> (*this, input, index);
+        const int stripTop = section.getBottom() - theme::jackStrip;
+        j->setBounds (section.getX() + x - jackW / 2, stripTop + 4, jackW, jackH);
         parent.addAndMakeVisible (*j);
-        inputs.push_back (std::move (j));
-    }
-    for (int i = 0; i < sg::numSrc; ++i)
-    {
-        auto j = std::make_unique<Jack> (*this, false, i);
-        j->setBounds (area.getX() + 114 - jackW / 2, area.getY() + 46 + i * 51, jackW, jackH);
-        parent.addAndMakeVisible (*j);
-        outputs.push_back (std::move (j));
-    }
+        (input ? inputs : outputs)[(size_t) index] = std::move (j);
+    };
+    place (true, int (Dst::Osc1Pitch), vco1, 38);  place (true, int (Dst::Osc1Pw), vco1, 105);  place (false, int (Src::Osc1), vco1, 172);
+    place (true, int (Dst::Osc2Pitch), vco2, 42);  place (true, int (Dst::Osc2Pw), vco2, 120);  place (false, int (Src::Osc2), vco2, 198);
+    place (false, int (Src::Noise), mixer, 35);    place (false, int (Src::Mix), mixer, 95);
+    place (true, int (Dst::VcfIn), filter, 40);    place (true, int (Dst::VcfMod1), filter, 107);
+    place (true, int (Dst::VcfMod2), filter, 174); place (true, int (Dst::VcfRes), filter, 241);
+    place (true, int (Dst::VcaCv), output, 52);
+    place (false, int (Src::Env), env, 40);        place (false, int (Src::Gate), env, 110);
+    place (false, int (Src::Vel), env, 180);       place (false, int (Src::Kb), env, 250);
+    place (true, int (Dst::LfoRate), lfo, 60);     place (false, int (Src::Lfo), lfo, 150);
+    place (true, int (Dst::AttIn), util, 34);      place (false, int (Src::AttOut), util, 84);
+    place (true, int (Dst::MultIn), util, 136);    place (false, int (Src::Mult1), util, 186);
+    place (false, int (Src::Mult2), util, 236);
 
     layer = std::make_unique<CableLayer> (*this);
     layer->setBounds (parent.getLocalBounds());

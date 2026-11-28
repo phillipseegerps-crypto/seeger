@@ -60,15 +60,15 @@ PanelContent::PanelContent (SiggisGrandfatherProcessor& p) : presetBar (p), proc
 
     // ---------------- VCA / Output
     background.addEngraving (rel (output, 12, 18, 80, 12), "VCA");
-    background.addEngraving (rel (output, 112, 18, 86, 12), "SPRING");
-    background.addEngraving (rel (output, 218, 18, 80, 12), "OUT");
-    knob (pid::vca_env, "ENV > VCA", S::Knurled, small, at (output, 52, 78));
-    knob (pid::drive, "DRIVE", S::Bakelite, big, at (output, 52, 204));
-    knob (pid::rev_mix, "MIX", S::Bakelite, big, at (output, 155, 86));
-    knob (pid::rev_decay, "DECAY", S::Knurled, small, at (output, 155, 204));
-    knob (pid::rev_tone, "TONE", S::Knurled, small, at (output, 155, 300));
-    knob (pid::volume, "VOLUME", S::Bakelite, big, at (output, 258, 86));
-    lever (pid::oversampling, "OVERSAMPLE", { "1X", "2X", "4X" }, rel (output, 216, 176, 88, 80));
+    background.addEngraving (rel (output, 150, 18, 86, 12), "SPRING");
+    background.addEngraving (rel (output, 310, 18, 80, 12), "OUT");
+    knob (pid::vca_env, "ENV > VCA", S::Knurled, small, at (output, 60, 92));
+    knob (pid::drive, "DRIVE", S::Bakelite, big, at (output, 60, 230));
+    knob (pid::rev_mix, "MIX", S::Bakelite, big, at (output, 193, 100));
+    knob (pid::rev_decay, "DECAY", S::Knurled, small, at (output, 160, 230));
+    knob (pid::rev_tone, "TONE", S::Knurled, small, at (output, 228, 230));
+    knob (pid::volume, "VOLUME", S::Bakelite, big, at (output, 350, 100));
+    lever (pid::oversampling, "OVERSAMPLE", { "1X", "2X", "4X" }, rel (output, 310, 196, 88, 80));
 
     // ---------------- Envelope
     knob (pid::env_attack, "ATTACK", S::Bakelite, big, at (env, 42, 86));
@@ -109,17 +109,14 @@ PanelContent::PanelContent (SiggisGrandfatherProcessor& p) : presetBar (p), proc
     background.addEngraving (rel (seq, 8, 236, 60, 12), "GATE");
 
     // ---------------- Utilities
-    knob (pid::util_atten, "ATTENUATE", S::Bakelite, medium, at (util, 51, 86)).setBipolar (true);
+    knob (pid::util_atten, "ATTENUATE", S::Bakelite, medium, at (util, 134, 110)).setBipolar (true);
 
     // ---------------- Kopfleiste
-    presetBar.setBounds (820, 18, 600, 28);
+    presetBar.setBounds (820, 19, 600, 28);
     addAndMakeVisible (presetBar);
 
     // ---------------- Patchbay (zuletzt: Kabelebene liegt ueber allem)
-    using theme::area::patch;
-    background.addEngraving (rel (patch, 14, 22, 56, 12), "IN");
-    background.addEngraving (rel (patch, 86, 22, 56, 12), "OUT");
-    patchbay = std::make_unique<Patchbay> (p, *this, patch);
+    patchbay = std::make_unique<Patchbay> (p, *this);
 }
 
 Knob& PanelContent::knob (const juce::String& id, const juce::String& label, Knob::Style s, float d,
@@ -225,6 +222,7 @@ void SiggisGrandfatherEditor::parentHierarchyChanged()
 
 void SiggisGrandfatherEditor::timerCallback()
 {
+    processor.syncLatency();
     content.updateIndicators();
 }
 

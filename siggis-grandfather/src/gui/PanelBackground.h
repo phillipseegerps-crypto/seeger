@@ -15,7 +15,7 @@ public:
 private:
     void paintWood (juce::Graphics&, juce::Rectangle<float> area, juce::uint32 seed);
     void paintPanel (juce::Graphics&, juce::Rectangle<float> area);
-    void paintSection (juce::Graphics&, juce::Rectangle<int> area, const juce::String& title);
+    void paintSection (juce::Graphics&, juce::Rectangle<int> area, const juce::String& title, juce::Colour colour);
     void paintScrew (juce::Graphics&, juce::Point<float> c, float angle);
     void paintLogo (juce::Graphics&);
     void paintBadge (juce::Graphics&);

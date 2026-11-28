@@ -58,14 +58,14 @@ TEST_CASE ("Parameter: eindeutige IDs, alle automatisierbar", "[params]")
     CHECK (ids.size() == 44 + 2 * pid::numSteps);
 }
 
-TEST_CASE ("Presets: Init + 10 Start-Presets mit gueltigen Werten", "[presets]")
+TEST_CASE ("Presets: Init + 99 Presets mit gueltigen Werten", "[presets]")
 {
     runtime();
     SiggisGrandfatherProcessor proc;
     const auto& all = sgpresets::factoryPresets();
-    REQUIRE (all.size() == 11);
+    REQUIRE (all.size() == 100);
     CHECK (all[0].name == "Init");
-    CHECK (proc.getNumPrograms() == 11);
+    CHECK (proc.getNumPrograms() == 100);
 
     std::set<juce::String> names, categories;
     for (const auto& p : all)
@@ -82,7 +82,7 @@ TEST_CASE ("Presets: Init + 10 Start-Presets mit gueltigen Werten", "[presets]")
             CHECK (value <= range.end);
         }
     }
-    for (const char* c : { "Sub-Bass", "Rumble", "Sequenz", "Perkussion" })
+    for (const char* c : { "Sub-Bass", "Rumble", "Sequenz", "Perkussion", "Drone", "FX" })
         CHECK (categories.count (c) == 1);
 }
 
@@ -141,7 +141,8 @@ TEST_CASE ("State: Roundtrip mit Parametern, Kabeln und MIDI-Learn", "[state]")
 
     SiggisGrandfatherProcessor b;
     b.setStateInformation (blob.getData(), (int) blob.getSize());
-    CHECK (b.apvts.getParameter (pid::vcf_cutoff)->getValue() == Approx (0.25f).margin (1e-4));
+    // CC 74 (Wert 64) wurde direkt im Audio-Thread angewendet und mitgespeichert
+    CHECK (b.apvts.getParameter (pid::vcf_cutoff)->getValue() == Approx (64.0f / 127.0f).margin (1e-4));
     CHECK (b.apvts.getParameter (pid::osc2_semi)->getValue() == Approx (0.75f).margin (1e-4));
     CHECK (b.getPatch().sourceFor (sg::Dst::VcfMod2) == int (sg::Src::Osc2));
     CHECK (b.getPatch().sourceFor (sg::Dst::AttIn) == int (sg::Src::Env));

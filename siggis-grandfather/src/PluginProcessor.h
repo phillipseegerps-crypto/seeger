@@ -10,8 +10,7 @@
 #include <array>
 #include <atomic>
 
-class SiggisGrandfatherProcessor final : public juce::AudioProcessor,
-                                         private juce::Timer
+class SiggisGrandfatherProcessor final : public juce::AudioProcessor
 {
 public:
     SiggisGrandfatherProcessor();
@@ -63,6 +62,9 @@ public:
     int getLearnedCc (int parameterIndex) const noexcept;
     void clearMidiLearn (int parameterIndex) noexcept;
 
+    /** Meldet eine geaenderte Oversampling-Latenz an den Host. Nur Message-Thread (Editor-Timer). */
+    void syncLatency();
+
     juce::AudioProcessorValueTreeState apvts;
 
     /** Fuer die GUI: aktueller Gate-Zustand und LFO-Wert (LED-Anzeigen). */
@@ -75,7 +77,6 @@ public:
     void setUiScale (float s) { apvts.state.setProperty ("uiScale", juce::jlimit (1.0f, 2.0f, s), nullptr); }
 
 private:
-    void timerCallback() override;
     void updateEngineParams() noexcept;
     sg::Sequencer::Transport readTransport() const noexcept;
     void handleMidi (const juce::MidiMessage& m) noexcept;
@@ -106,11 +107,9 @@ private:
         *pArpRate {}, *pArpOct {}, *pArpGate {}, *pSeqLen {}, *pSwing {};
     std::array<std::atomic<float>*, pid::numSteps> pSeqStep {}, pSeqGate {};
 
-    // MIDI-Learn: CC -> Parameterindex (-1 = frei); Werte gehen per FIFO an den Message-Thread
+    // MIDI-Learn: CC -> Parameterindex (-1 = frei)
     std::array<std::atomic<int>, 128> ccMap;
     std::atomic<int> learnTarget { -1 };
-    juce::AbstractFifo ccFifo { 256 };
-    std::array<std::pair<int, float>, 256> ccFifoData {};
     juce::Array<juce::RangedAudioParameter*> paramList;
 
     int lastLatency = -1;

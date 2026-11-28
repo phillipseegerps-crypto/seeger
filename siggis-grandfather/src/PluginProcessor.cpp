@@ -41,13 +41,11 @@ SiggisGrandfatherProcessor::SiggisGrandfatherProcessor()
 
     getPatchTree();
     engine.setPatch (&patch);
-    startTimerHz (30);
+    // Bewusst kein juce::Timer im Processor: ein laufender Timer-Thread im Plugin fuehrte unter
+    // Windows beim Prozessende ohne sauberes Entladen zu Exit-Code 1 (pluginval out-of-process).
 }
 
-SiggisGrandfatherProcessor::~SiggisGrandfatherProcessor()
-{
-    stopTimer();
-}
+SiggisGrandfatherProcessor::~SiggisGrandfatherProcessor() = default;
 
 // ============================================================================ Audio
 void SiggisGrandfatherProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -133,12 +131,9 @@ void SiggisGrandfatherProcessor::handleMidi (const juce::MidiMessage& m) noexcep
             learnTarget.store (-1);
         }
         const int mapped = ccMap[(size_t) cc].load();
-        if (mapped >= 0)
-        {
-            const auto scope = ccFifo.write (1);
-            if (scope.blockSize1 > 0)
-                ccFifoData[(size_t) scope.startIndex1] = { mapped, float (m.getControllerValue()) / 127.0f };
-        }
+        // JUCE reicht Parameteraenderungen aus dem Audio-Thread echtzeitfaehig an den Host weiter
+        if (auto* p = paramList[mapped])
+            p->setValueNotifyingHost (float (m.getControllerValue()) / 127.0f);
     }
 }
 
@@ -228,23 +223,9 @@ void SiggisGrandfatherProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     engineLatency.store (engine.getLatencySamples());
 }
 
-// ============================================================================ Timer (Message-Thread)
-void SiggisGrandfatherProcessor::timerCallback()
+// ============================================================================ Latenz (Message-Thread)
+void SiggisGrandfatherProcessor::syncLatency()
 {
-    const auto scope = ccFifo.read (ccFifo.getNumReady());
-    auto apply = [this] (int start, int size)
-    {
-        for (int i = start; i < start + size; ++i)
-        {
-            const auto [index, value] = ccFifoData[(size_t) i];
-            if (auto* p = paramList[index])
-                p->setValueNotifyingHost (value);
-        }
-    };
-    apply (scope.startIndex1, scope.blockSize1);
-    apply (scope.startIndex2, scope.blockSize2);
-
-    // Latenzaenderung (Oversampling umgeschaltet) nur vom Message-Thread melden
     const int latency = engineLatency.load();
     if (latency != lastLatency)
     {

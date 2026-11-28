@@ -17,6 +17,7 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    bool hitTest (int x, int y) override;
 
     /** Mittelpunkt der Buchse in lokalen Koordinaten. */
     static juce::Point<float> holeCentre() { return { 35.0f, 14.0f }; }
@@ -53,7 +54,7 @@ private:
 class Patchbay
 {
 public:
-    Patchbay (SiggisGrandfatherProcessor& p, juce::Component& parent, juce::Rectangle<int> area);
+    Patchbay (SiggisGrandfatherProcessor& p, juce::Component& parent);
 
     juce::Point<float> jackCentre (bool input, int index) const;
     SiggisGrandfatherProcessor& getProcessor() { return processor; }

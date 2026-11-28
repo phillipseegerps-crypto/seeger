@@ -18,12 +18,12 @@ Eigengebrauch. Klangfokus: hypnotischer Low-End-Techno bei 137–144 BPM, also s
 | Arp/Seq | Up, Down, Up/Down, Random über 1–3 Oktaven. 16-Step-Sequencer (Pitch ±24, Gate, Länge, Swing, Gate-Länge, Legato), synchron zum Host |
 | Utilities | Attenuator (bipolar, invertiert auch), Mult (1 → 2) |
 | Oversampling | 1×/2×/4× umschaltbar. VCOs, Filter, VCA und Drive laufen im Oversampling |
-| Presets | Init + 10 Start-Presets (Sub-Bass, Rumble, Sequenz, Perkussion), User-Presets als Datei |
+| Presets | Init + 99 Presets in 6 Kategorien (Sub-Bass 20, Rumble 15, Sequenz 25, Perkussion 15, Drone 12, FX 12), User-Presets als Datei |
 | Bedienung | Shift-Drag = Feinjustage, Doppelklick = Default, Mausrad, Rechtsklick = MIDI-Learn. Skalierung 100–200 % |
 
 ### Patchbay
 
-Die Patchbay hat 12 Ausgänge und 12 Eingänge. Ein gestecktes Kabel unterbricht die Normalverbindung des Eingangs, wie bei Semi-Modular-Hardware. Ziehst du das Kabel heraus, gilt wieder die Normalverbindung. Der Kabelzustand wird im Preset und in der Ableton-Session gespeichert.
+Die Patchbay hat 12 Ausgänge und 12 Eingänge. Die Buchsen sitzen in der Buchsenleiste der Sektion, zu der sie gehören (Ausgänge mit hellem Label). Jede Funktionsgruppe hat eine eigene Feldfarbe: Oxidgrün (VCOs), Rauchblau (Mixer), Terrakotta (Filter), Ocker (Hüllkurve/VCA/Output), Pflaume (Modulation). Ein gestecktes Kabel unterbricht die Normalverbindung des Eingangs, wie bei Semi-Modular-Hardware. Ziehst du das Kabel heraus, gilt wieder die Normalverbindung. Der Kabelzustand wird im Preset und in der Ableton-Session gespeichert.
 
 | Eingang | Normalverbindung | Betrag/Skalierung |
 |---|---|---|
@@ -97,7 +97,8 @@ Unter Linux lassen sich alle Tests auch headless bauen (`cmake -B build -G Ninja
 | Unit-Tests Linux (GCC 13) | 50/50 grün, zusätzlich komplett unter AddressSanitizer grün |
 | Unit-Tests Windows (MSVC, CI) | grün |
 | pluginval 1.0.4, Strictness 10, Linux | SUCCESS, inkl. GUI-Tests, in- und out-of-process |
-| pluginval 1.0.4, Strictness 10, Windows-CI | siehe „Bekannte Einschränkungen“ |
+| pluginval 1.0.4, Strictness 10, Windows-CI | in-process SUCCESS; out-of-process nach Timer-Fix erneut in CI (siehe PR) |
+| Lasttest 16 Instanzen, Windows-CI (MSVC) | bestanden |
 | CPU pro Instanz, 48 kHz / 128 Samples, ein Kern (Linux-Container) | 1× 1,1 % · 2× 1,3 % · 4× 2,0 % · 4× + Audio-Rate-FM 2,5 % |
 | Lasttest 16 Instanzen (Linux) | 1,5 % pro Instanz, 99,9-%-Blockzeit 1,6 ms von 2,67 ms Budget, alle Instanzen klingen |
 | Ableton Live | **nicht von mir getestet** (keine Windows-/Ableton-Umgebung). Checkliste unten |
@@ -113,7 +114,7 @@ Unter Linux lassen sich alle Tests auch headless bauen (`cmake -B build -G Ninja
 
 ## Bekannte Einschränkungen
 
-- **Windows-CI und pluginval:** Auf dem GitHub-Windows-Server bestehen alle pluginval-Tests („SUCCESS“). Danach endet der Prozess aber mit Exit-Code 1, beim Entladen. Unter Linux tritt das nicht auf. Die Ursache wird gerade per Kontroll-Plugin (gleiches JUCE, kein eigener Code) eingegrenzt. Der Status steht im PR.
+- **Windows-CI und pluginval:** Out-of-process endete pluginval nach „SUCCESS“ mit Exit-Code 1. Eingegrenzt per Kontrollexperiment: Kontroll-Plugin und In-process-Lauf waren grün. Ursache war ein `juce::Timer` im Processor, der beim Prozessende ohne sauberes Entladen störte. Der Processor hat jetzt keinen Timer mehr. Ob der Out-of-process-Lauf damit grün ist, zeigt der nächste CI-Lauf.
 - **Ableton** ist nicht von mir getestet, siehe Checkliste.
 - **Monophon** by design. Kein MPE, kein Poly-Modus.
 - **MIDI-Learn** gibt es für alle Regler, nicht für Kabel. Ein CC steuert genau einen Parameter.
