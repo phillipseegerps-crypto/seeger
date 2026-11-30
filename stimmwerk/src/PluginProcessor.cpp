@@ -1,0 +1,403 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+#include "Presets.h"
+
+namespace
+{
+const juce::Identifier presetProp ("presetName");
+} // namespace
+
+juce::AudioProcessor::BusesProperties StimmwerkProcessor::makeBuses (bool fx)
+{
+    // Haupteingang: beim Effekt der Traeger (Spur, auf der das Plugin sitzt), beim Instrument
+    // standardmaessig aus. Zweiter Eingang = Sidechain (Modulator, z. B. Gesang).
+    return juce::AudioProcessor::BusesProperties()
+        .withInput ("Input", juce::AudioChannelSet::stereo(), fx)
+        .withInput ("Sidechain", juce::AudioChannelSet::stereo(), true)
+        .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
+}
+
+StimmwerkProcessor::StimmwerkProcessor (bool fxVariant)
+    : AudioProcessor (makeBuses (fxVariant)),
+      apvts (*this, nullptr, "SiggisStimmwerk", swparams::createLayout (fxVariant)),
+      fx (fxVariant)
+{
+    auto get = [this] (const juce::String& id)
+    {
+        auto* v = apvts.getRawParameterValue (id);
+        jassert (v != nullptr);
+        return v;
+    };
+    using namespace pid;
+    p.mode = get (mode); p.bands = get (bands); p.res = get (resonance); p.shift = get (shift);
+    p.att = get (env_attack); p.rel = get (env_release); p.hold = get (hold); p.spread = get (spread);
+    p.sib = get (sibilance); p.modGain = get (mod_gain); p.gate = get (gate); p.src = get (car_source);
+    p.wave = get (car_wave); p.pw = get (car_pw); p.oct = get (car_oct); p.detune = get (car_detune);
+    p.bmix = get (car_bmix); p.noise = get (car_noise); p.mono = get (car_mono); p.glide = get (car_glide);
+    p.cA = get (car_attack); p.cD = get (car_decay); p.cS = get (car_sustain); p.cR = get (car_release);
+    p.drone = get (drone); p.droneNote = get (drone_note); p.modDirect = get (mod_direct); p.carDirect = get (car_direct);
+    p.lfoWave = get (lfo_wave); p.lfoRate = get (lfo_rate); p.lfoSync = get (lfo_sync); p.lfoDiv = get (lfo_div);
+    p.lfoShift = get (lfo_shift); p.sweep = get (sweep); p.sweepWidth = get (sweep_width); p.drive = get (drive);
+    p.volume = get (volume);
+    for (int i = 0; i < numBandControls; ++i)
+        p.band[(size_t) i] = get (band (i));
+    for (auto& e : uiBandEnv) e.store (0.0f);
+    apvts.state.setProperty (presetProp, "Init", nullptr);
+}
+
+StimmwerkProcessor::~StimmwerkProcessor() { cancelPendingUpdate(); }
+
+// ============================================================================ Audio
+void StimmwerkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    const auto n = (size_t) juce::jmax (samplesPerBlock, 8192); // Reserve, falls der Host groessere Bloecke schickt
+    modScratch.assign (n, 0.0f);
+    carScratch.assign (n, 0.0f);
+    engine.prepare (sampleRate, samplesPerBlock);
+    updateEngineParams();
+    engine.reset();
+    droneNotePlaying = -1;
+    presetFadeStep = float (1.0 / (0.005 * sampleRate));
+    presetFadeGain = presetSwitch.load() == switchIdle ? 1.0f : 0.0f;
+    prepared.store (true);
+}
+
+bool StimmwerkProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto out = layouts.getMainOutputChannelSet();
+    if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono())
+        return false;
+    for (int i = 0; i < layouts.inputBuses.size(); ++i)
+    {
+        const auto in = layouts.getChannelSet (true, i);
+        if (! in.isDisabled() && in != juce::AudioChannelSet::stereo() && in != juce::AudioChannelSet::mono())
+            return false;
+    }
+    return true;
+}
+
+void StimmwerkProcessor::updateEngineParams() noexcept
+{
+    sw::EngineParams e;
+    e.mode = int (p.mode->load());
+    e.bands = swparams::bandCounts[juce::jlimit (0, 2, int (p.bands->load()))];
+    e.resonance = p.res->load();
+    e.shift = p.shift->load();
+    e.attack = p.att->load();
+    e.release = p.rel->load();
+    e.hold = p.hold->load() > 0.5f;
+    for (int i = 0; i < pid::numBandControls; ++i)
+        e.bandLevel[(size_t) i] = p.band[(size_t) i]->load();
+    e.spread = p.spread->load();
+    e.sibilance = p.sib->load();
+    e.modGainDb = p.modGain->load();
+    e.gateDb = p.gate->load();
+    e.carrierSource = int (p.src->load());
+    e.carrier.wave = int (p.wave->load());
+    e.carrier.pulseWidth = p.pw->load();
+    e.carrier.octave = int (p.oct->load());
+    e.carrier.detuneCents = p.detune->load();
+    e.carrier.oscBMix = p.bmix->load();
+    e.carrier.noise = p.noise->load();
+    e.carrier.mono = p.mono->load() > 0.5f;
+    e.carrier.glideS = p.glide->load();
+    e.carrier.attack = p.cA->load();
+    e.carrier.decay = p.cD->load();
+    e.carrier.sustain = p.cS->load();
+    e.carrier.release = p.cR->load();
+    e.modDirect = p.modDirect->load();
+    e.carrierDirect = p.carDirect->load();
+    e.lfoWave = int (p.lfoWave->load());
+    e.lfoRate = p.lfoRate->load();
+    e.lfoToShift = p.lfoShift->load();
+    e.sweep = p.sweep->load();
+    e.sweepWidth = p.sweepWidth->load();
+    e.drive = p.drive->load();
+    e.volumeDb = p.volume->load();
+    engine.setParams (e);
+}
+
+void StimmwerkProcessor::handleMidi (const juce::MidiMessage& m) noexcept
+{
+    if (m.isNoteOn())
+        engine.noteOn (m.getNoteNumber(), m.getFloatVelocity());
+    else if (m.isNoteOff())
+        engine.noteOff (m.getNoteNumber());
+    else if (m.isPitchWheel())
+        engine.setPitchBend ((float (m.getPitchWheelValue()) - 8192.0f) / 8192.0f * 2.0f);
+    else if (m.isAllNotesOff() || m.isAllSoundOff())
+    {
+        engine.allNotesOff();
+        droneNotePlaying = -1; // Drone wird im naechsten Block neu angeschlagen
+    }
+}
+
+void StimmwerkProcessor::renderChunk (const float* mod, const float* car, float* l, float* r, int n) noexcept
+{
+    engine.render (mod, car, l, r, n);
+}
+
+void StimmwerkProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    juce::ScopedNoDenormals noDenormals;
+    lastProcessMs.store (juce::Time::getMillisecondCounter());
+    updateEngineParams();
+
+    int expected = switchApplied;
+    if (presetSwitch.compare_exchange_strong (expected, switchIdle))
+        engine.snapToParams();
+
+    const int numSamples = buffer.getNumSamples();
+
+    // Eingaenge zu Mono summieren, bevor der Ausgang (gleicher Puffer) ueberschrieben wird.
+    auto sumToMono = [numSamples] (const juce::AudioBuffer<float>& b, std::vector<float>& dst) -> const float*
+    {
+        if (b.getNumChannels() == 0 || (int) dst.size() < numSamples) return nullptr;
+        const float scale = 1.0f / float (b.getNumChannels());
+        for (int i = 0; i < numSamples; ++i)
+        {
+            float s = 0.0f;
+            for (int ch = 0; ch < b.getNumChannels(); ++ch) s += b.getReadPointer (ch)[i];
+            dst[(size_t) i] = s * scale;
+        }
+        return dst.data();
+    };
+    const float* mod = nullptr;
+    const float* car = nullptr;
+    if (getBusCount (true) > 1 && getBus (true, 1)->isEnabled())
+        mod = sumToMono (getBusBuffer (buffer, true, 1), modScratch);
+    if (getBus (true, 0)->isEnabled())
+    {
+        // Instrument ohne Sidechain: Haupteingang (falls der Host ihn liefert) ist der Modulator
+        if (fx || mod != nullptr) car = sumToMono (getBusBuffer (buffer, true, 0), carScratch);
+        else mod = sumToMono (getBusBuffer (buffer, true, 0), modScratch);
+    }
+
+    // LFO-Sync am Songtempo
+    if (p.lfoSync->load() > 0.5f)
+    {
+        double bpm = 120.0, ppq = 0.0;
+        bool playing = false;
+        if (auto* head = getPlayHead())
+            if (const auto pos = head->getPosition())
+            {
+                if (const auto b = pos->getBpm()) bpm = juce::jlimit (20.0, 400.0, *b);
+                if (const auto q = pos->getPpqPosition()) { ppq = *q; playing = pos->getIsPlaying(); }
+            }
+        const int div = juce::jlimit (0, (int) std::size (swparams::lfoDivBeats) - 1, int (p.lfoDiv->load()));
+        const double beats = swparams::lfoDivBeats[div];
+        engine.setLfoRate (float (bpm / 60.0 / beats));
+        if (playing) engine.setLfoPhase (float (std::fmod (ppq / beats, 1.0)));
+    }
+    else
+        engine.setLfoRate (-1.0f);
+
+    // Drone: Traeger klingt ohne MIDI auf einer festen Note
+    const bool droneOn = p.drone->load() > 0.5f;
+    const int droneNote = int (p.droneNote->load());
+    if (droneOn && droneNotePlaying != droneNote)
+    {
+        if (droneNotePlaying >= 0) engine.noteOff (droneNotePlaying);
+        engine.noteOn (droneNote, 1.0f);
+        droneNotePlaying = droneNote;
+    }
+    else if (! droneOn && droneNotePlaying >= 0)
+    {
+        engine.noteOff (droneNotePlaying);
+        droneNotePlaying = -1;
+    }
+
+    float* outL = buffer.getWritePointer (0);
+    float* outR = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
+    int pos = 0;
+    auto renderTo = [&] (int to)
+    {
+        if (to > pos)
+            renderChunk (mod ? mod + pos : nullptr, car ? car + pos : nullptr, outL + pos, outR ? outR + pos : nullptr, to - pos);
+        pos = to;
+    };
+    if (! fx)
+        for (const auto meta : midi)
+        {
+            renderTo (juce::jlimit (0, numSamples, meta.samplePosition));
+            handleMidi (meta.getMessage());
+        }
+    renderTo (numSamples);
+
+    applyPresetFade (outL, outR, numSamples);
+    for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
+        buffer.clear (ch, 0, numSamples);
+    midi.clear();
+
+    const int n = engine.getBandCount();
+    uiBandCount.store (n);
+    for (int i = 0; i < n; ++i) uiBandEnv[(size_t) i].store (engine.getBandEnvelope (i));
+    uiModLevel.store (engine.getModulatorLevel());
+    uiLfo.store (engine.getLfoValue());
+    uiCarrierActive.store (engine.isCarrierActive());
+}
+
+// ============================================================================ Presetwechsel mit Blende
+void StimmwerkProcessor::applyPresetFade (float* l, float* r, int numSamples) noexcept
+{
+    const int state = presetSwitch.load();
+    if (state == switchIdle && presetFadeGain >= 1.0f)
+        return;
+    const bool fadeOut = state != switchIdle;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        presetFadeGain = fadeOut ? std::max (0.0f, presetFadeGain - presetFadeStep)
+                                 : std::min (1.0f, presetFadeGain + presetFadeStep);
+        const float g = 0.5f - 0.5f * std::cos (sw::pi * presetFadeGain); // Raised-Cosine
+        l[i] *= g;
+        if (r != nullptr) r[i] *= g;
+    }
+    int expected = switchFadingOut;
+    if (presetFadeGain <= 0.0f && presetSwitch.compare_exchange_strong (expected, switchMuted))
+        triggerAsyncUpdate();
+}
+
+bool StimmwerkProcessor::isAudioRunning() const noexcept
+{
+    return prepared.load() && juce::Time::getMillisecondCounter() - lastProcessMs.load() < 250;
+}
+
+void StimmwerkProcessor::requestPresetChange (std::function<void()> apply)
+{
+    if (! isAudioRunning())
+    {
+        pendingPresetApply = nullptr;
+        apply();
+        return;
+    }
+    pendingPresetApply = std::move (apply);
+    int expected = switchIdle;
+    if (! presetSwitch.compare_exchange_strong (expected, switchFadingOut))
+    {
+        expected = switchApplied;
+        presetSwitch.compare_exchange_strong (expected, switchFadingOut);
+    }
+}
+
+void StimmwerkProcessor::handleAsyncUpdate()
+{
+    if (presetSwitch.load() != switchMuted)
+        return;
+    if (auto apply = std::move (pendingPresetApply))
+    {
+        pendingPresetApply = nullptr;
+        apply();
+    }
+    presetSwitch.store (switchApplied);
+}
+
+void StimmwerkProcessor::requestFactoryPreset (int index)
+{
+    if (! juce::isPositiveAndBelow (index, getNumPrograms()))
+        return;
+    currentProgram = index;
+    requestPresetChange ([this, index] { loadFactoryPreset (index); });
+}
+
+bool StimmwerkProcessor::requestUserPreset (const juce::File& file)
+{
+    auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
+        return false;
+    requestPresetChange ([this, file] { loadUserPreset (file); });
+    return true;
+}
+
+// ============================================================================ Presets
+int StimmwerkProcessor::getNumPrograms() { return (int) swpresets::factoryPresets().size(); }
+
+const juce::String StimmwerkProcessor::getProgramName (int index)
+{
+    const auto& all = swpresets::factoryPresets();
+    return juce::isPositiveAndBelow (index, (int) all.size()) ? all[(size_t) index].name : juce::String();
+}
+
+void StimmwerkProcessor::setCurrentProgram (int index)
+{
+    if (juce::isPositiveAndBelow (index, getNumPrograms()))
+        loadFactoryPreset (index);
+}
+
+void StimmwerkProcessor::loadFactoryPreset (int index)
+{
+    const auto& preset = swpresets::factoryPresets()[(size_t) index];
+    currentProgram = index;
+    swpresets::applyToParameters (preset, apvts);
+    if (fx) // Effekt: Traeger standardmaessig die eigene Spur, ausser das Preset will den internen
+    {
+        bool sourceSet = false;
+        for (const auto& [id, v] : preset.values)
+            sourceSet |= juce::String (id) == pid::car_source;
+        if (! sourceSet)
+            if (auto* src = apvts.getParameter (pid::car_source)) src->setValueNotifyingHost (1.0f);
+    }
+    apvts.state.setProperty (presetProp, preset.name, nullptr);
+}
+
+juce::String StimmwerkProcessor::getPresetName() const
+{
+    return apvts.state.getProperty (presetProp, "Init").toString();
+}
+
+juce::File StimmwerkProcessor::getUserPresetFolder()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                   .getChildFile ("Siggis Stimmwerk").getChildFile ("Presets");
+    dir.createDirectory();
+    return dir;
+}
+
+bool StimmwerkProcessor::saveUserPreset (const juce::File& file)
+{
+    apvts.state.setProperty (presetProp, file.getFileNameWithoutExtension(), nullptr);
+    if (auto xml = apvts.copyState().createXml())
+        return xml->writeTo (file);
+    return false;
+}
+
+bool StimmwerkProcessor::loadUserPreset (const juce::File& file)
+{
+    if (auto xml = juce::XmlDocument::parse (file))
+        if (xml->hasTagName (apvts.state.getType()))
+        {
+            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            forceParametersFromState();
+            apvts.state.setProperty (presetProp, file.getFileNameWithoutExtension(), nullptr);
+            return true;
+        }
+    return false;
+}
+
+// ============================================================================ State
+void StimmwerkProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    if (auto xml = apvts.copyState().createXml())
+        copyXmlToBinary (*xml, destData);
+}
+
+void StimmwerkProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
+        return;
+    apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    forceParametersFromState();
+}
+
+void StimmwerkProcessor::forceParametersFromState()
+{
+    // replaceState() aktualisiert einen Parameter nur, wenn sich dessen Klartextwert aendert.
+    // Bools/Choices koennen normalisierte Zwischenwerte tragen; daher jeden Parameter explizit setzen.
+    for (auto* param : getParameters())
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (param))
+        {
+            const float target = r->convertTo0to1 (apvts.getRawParameterValue (r->getParameterID())->load());
+            if (std::abs (r->getValue() - target) > 1.0e-6f)
+                r->setValueNotifyingHost (target);
+        }
+}
