@@ -10,7 +10,7 @@
 #include <functional>
 
 /**
-    Siggis Vougeoder. Zwei Varianten aus einem Code:
+    Vougeoder. Zwei Varianten aus einem Code:
     - Instrument (fxVariant = false): Traeger per MIDI gespielt, Modulator kommt ueber den Sidechain.
     - Effekt (fxVariant = true): sitzt auf der Traeger-Spur (Haupteingang), Modulator ueber den Sidechain.
 */
@@ -30,7 +30,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return fx ? "Siggis Vougeoder FX" : "Siggis Vougeoder"; }
+    const juce::String getName() const override { return fx ? "Vougeoder FX" : "Vougeoder"; }
     bool acceptsMidi() const override { return ! fx; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }

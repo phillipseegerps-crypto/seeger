@@ -1,7 +1,7 @@
 // Lasttest: laedt die gebaute VST3 N-mal ueber JUCEs Plugin-Hosting (wie eine DAW),
 // jede Instanz mit eigenem Factory-Preset, Notenmuster und einer synthetischen "Stimme" auf
 // allen Eingaengen (Sidechain/Traeger), und misst die CPU-Last.
-// Aufruf: SwLoadTest <pfad/zur/Siggis Vougeoder.vst3> [instanzen=16] [sekunden=10] [blockgroesse=128]
+// Aufruf: SwLoadTest <pfad/zur/Vougeoder.vst3> [instanzen=16] [sekunden=10] [blockgroesse=128]
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <chrono>
 

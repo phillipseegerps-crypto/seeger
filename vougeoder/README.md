@@ -1,4 +1,4 @@
-# Siggis Vougeoder
+# Vougeoder
 
 Semi-modularer Kanal-Vocoder und Spektralprozessor als VST3 für Ableton Live unter Windows. Eigengebrauch.
 Eigenes Design im Stil der Familie (wie Siggis Grandfather). Kein Nachbau eines bestimmten Geräts.
@@ -9,8 +9,8 @@ Eigenes Design im Stil der Familie (wie Siggis Grandfather). Kein Nachbau eines 
 
 | Plugin | Sitzt auf | Träger | Modulator |
 |---|---|---|---|
-| **Siggis Vougeoder** (Instrument) | MIDI-Spur | interner Synth, per MIDI gespielt (8 Stimmen paraphon), oder Drone ohne MIDI | Sidechain (z. B. Gesangsspur) |
-| **Siggis Vougeoder FX** (Effekt) | Spur mit dem Träger-Sound (Pad, Synth, Drums …) | die eigene Spur (SOURCE = EXT), alternativ interner Drone | Sidechain |
+| **Vougeoder** (Instrument) | MIDI-Spur | interner Synth, per MIDI gespielt (8 Stimmen paraphon), oder Drone ohne MIDI | Sidechain (z. B. Gesangsspur) |
+| **Vougeoder FX** (Effekt) | Spur mit dem Träger-Sound (Pad, Synth, Drums …) | die eigene Spur (SOURCE = EXT), alternativ interner Drone | Sidechain |
 
 **In Ableton einrichten (Instrument):** Plugin auf eine MIDI-Spur legen. Im Geräte-Titel das Sidechain-Feld aufklappen und unter *Audio From* die Gesangsspur wählen. Dann Noten spielen und dazu singen bzw. den Gesang abspielen.
 
@@ -54,12 +54,12 @@ cmake --build build --config Release --parallel
 ```
 
 Ergebnis:
-- `build/SiggisVougeoder_artefacts/Release/VST3/Siggis Vougeoder.vst3`
-- `build/SiggisVougeoderFX_artefacts/Release/VST3/Siggis Vougeoder FX.vst3`
+- `build/Vougeoder_artefacts/Release/VST3/Vougeoder.vst3`
+- `build/VougeoderFX_artefacts/Release/VST3/Vougeoder FX.vst3`
 
 Beide Ordner nach `C:\Program Files\Common Files\VST3\` kopieren und in Ableton neu scannen.
 
-**Ohne eigenen Build:** Jeder Push baut in GitHub Actions. Das Artefakt **SiggisVougeoder-Windows-x64** enthält beide VST3 und das Standalone.
+**Ohne eigenen Build:** Jeder Push baut in GitHub Actions. Das Artefakt **Vougeoder-Windows-x64** enthält beide VST3 und das Standalone.
 
 Abhängigkeiten per CMake FetchContent: JUCE 9.0.6, Catch2 3.16.1. MSVC-Runtime statisch gelinkt.
 

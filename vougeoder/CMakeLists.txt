@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SiggisVougeoder VERSION 0.1.0 LANGUAGES C CXX)
+project(Vougeoder VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -60,8 +60,8 @@ function(sw_add_plugin target product code is_synth fx categories)
 endfunction()
 
 if(SW_BUILD_PLUGINS)
-    sw_add_plugin(SiggisVougeoder   "Siggis Vougeoder"    SgSw TRUE  0 "Instrument;Synth")
-    sw_add_plugin(SiggisVougeoderFX "Siggis Vougeoder FX" SgSf FALSE 1 "Fx;Filter")
+    sw_add_plugin(Vougeoder   "Vougeoder"    SgSw TRUE  0 "Instrument;Synth")
+    sw_add_plugin(VougeoderFX "Vougeoder FX" SgSf FALSE 1 "Fx;Filter")
 endif()
 
 # ---------------------------------------------------------------- Unit-Tests
@@ -77,7 +77,7 @@ if(SW_BUILD_TESTS)
     target_sources(SwTests PRIVATE ${SW_SOURCES} tests/DspTests.cpp tests/ProcessorTests.cpp tests/ModTests.cpp)
     target_include_directories(SwTests PRIVATE src tests)
     target_compile_definitions(SwTests PRIVATE ${SW_DEFS} JUCE_STANDALONE_APPLICATION=1 SW_FX_VARIANT=0
-        JucePlugin_Name="Siggis Vougeoder" JucePlugin_VersionString="${PROJECT_VERSION}")
+        JucePlugin_Name="Vougeoder" JucePlugin_VersionString="${PROJECT_VERSION}")
     target_link_libraries(SwTests PRIVATE juce::juce_audio_utils juce::juce_dsp Catch2::Catch2WithMain
         juce::juce_recommended_config_flags)
 
@@ -86,7 +86,7 @@ if(SW_BUILD_TESTS)
     target_sources(SwRender PRIVATE ${SW_SOURCES} tools/RenderPanel.cpp)
     target_include_directories(SwRender PRIVATE src)
     target_compile_definitions(SwRender PRIVATE ${SW_DEFS} JUCE_STANDALONE_APPLICATION=1 SW_FX_VARIANT=0
-        JucePlugin_Name="Siggis Vougeoder" JucePlugin_VersionString="${PROJECT_VERSION}")
+        JucePlugin_Name="Vougeoder" JucePlugin_VersionString="${PROJECT_VERSION}")
     target_link_libraries(SwRender PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 
     # Lasttest-Host: laedt die gebaute VST3 mehrfach wie eine DAW

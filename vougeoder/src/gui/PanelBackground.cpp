@@ -190,14 +190,15 @@ void PanelBackground::paintLogo (juce::Graphics& g)
 {
     using namespace theme;
     // Schriftzug: eigene Monoline-Versalien, graviert (Schatten + Bone-White), Kupferlinie darunter
-    const juce::String a = "SIGGIS", b = "VOUGEODER";
+    const juce::String a, b = "VOUGEODER"; // Ein Wort, Kupfer (a bleibt fuer zweiteilige Schriftzuege)
     const float cap = 20.0f, tr = 0.30f;
     const float x = 72.0f, y = 18.0f;
     const auto stroke = juce::PathStrokeType (2.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
 
-    const float wa = lettering::measure (a, cap, tr);
+    const float gap = a.isEmpty() ? 0.0f : cap * 0.9f;
+    const float wa = a.isEmpty() ? 0.0f : lettering::measure (a, cap, tr);
     auto pa = lettering::makePath (a, x, y, cap, tr);
-    auto pb = lettering::makePath (b, x + wa + cap * 0.9f, y, cap, tr);
+    auto pb = lettering::makePath (b, x + wa + gap, y, cap, tr);
 
     g.setColour (juce::Colours::white.withAlpha (0.5f));
     g.strokePath (pa, stroke, juce::AffineTransform::translation (0.0f, 1.0f));
@@ -207,7 +208,7 @@ void PanelBackground::paintLogo (juce::Graphics& g)
     g.setColour (copper.darker (0.25f));
     g.strokePath (pb, stroke);
 
-    const float total = wa + cap * 0.9f + lettering::measure (b, cap, tr);
+    const float total = wa + gap + lettering::measure (b, cap, tr);
     g.setColour (copper.withAlpha (0.8f));
     g.fillRect (x, y + cap + 7.0f, total, 1.4f);
     lettering::draw (g, "SEMI-MODULAR SPECTRAL VOCODER", { x, y + cap + 11.0f, total, 10.0f }, 5.5f,

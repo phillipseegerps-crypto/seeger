@@ -21,7 +21,7 @@ juce::AudioProcessor::BusesProperties VougeoderProcessor::makeBuses (bool fx)
 
 VougeoderProcessor::VougeoderProcessor (bool fxVariant)
     : AudioProcessor (makeBuses (fxVariant)),
-      apvts (*this, nullptr, "SiggisVougeoder", swparams::createLayout (fxVariant)),
+      apvts (*this, nullptr, "Vougeoder", swparams::createLayout (fxVariant)),
       fx (fxVariant)
 {
     auto get = [this] (const juce::String& id)
@@ -442,7 +442,7 @@ juce::String VougeoderProcessor::getPresetName() const
 juce::File VougeoderProcessor::getUserPresetFolder()
 {
     auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                   .getChildFile ("Siggis Vougeoder").getChildFile ("Presets");
+                   .getChildFile ("Vougeoder").getChildFile ("Presets");
     dir.createDirectory();
     return dir;
 }
