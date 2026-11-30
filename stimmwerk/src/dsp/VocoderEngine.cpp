@@ -98,10 +98,43 @@ float VocoderEngine::bandLevelFor (int band) const noexcept
     return params.bandLevel[(size_t) i0] * (1.0f - frac) + params.bandLevel[(size_t) i1] * frac;
 }
 
+int VocoderEngine::controlIndexFor (int band, int numBands) noexcept
+{
+    if (numBands <= 1) return 0;
+    return std::clamp ((int) std::lround (float (band) * float (EngineParams::numBandControls - 1) / float (numBands - 1)),
+                       0, EngineParams::numBandControls - 1);
+}
+
+float VocoderEngine::getSourceValue (Src s) const noexcept
+{
+    return srcValue[(size_t) std::clamp (int (s), 0, numSrc - 1)];
+}
+
 void VocoderEngine::updateControls() noexcept
 {
     const int n = bank.getBandCount();
-    bank.setShift (params.shift + lastLfo * params.lfoToShift);
+
+    // Patchbay-Quellen: 10 Band-Huellkurven (bei 16/20 Baendern gemittelt), LFO, Modulatorpegel
+    std::array<float, EngineParams::numBandControls> sum {}, count {};
+    for (int i = 0; i < n; ++i)
+    {
+        const auto k = (size_t) controlIndexFor (i, n);
+        sum[k] += bank.getEnvelope (i);
+        count[k] += 1.0f;
+    }
+    for (int k = 0; k < EngineParams::numBandControls; ++k)
+        srcValue[(size_t) k] = count[(size_t) k] > 0.0f ? sum[(size_t) k] / count[(size_t) k] : 0.0f;
+    srcValue[(size_t) Src::Lfo] = lastLfo;
+    srcValue[(size_t) Src::ModLevel] = std::min (1.0f, gateFollower.value() * 1.5707963f);
+
+    // Unipolare Quellen (Huellkurven, Pegel) fuer VCAs; der LFO wird dafuer auf 0..1 gelegt
+    auto vcaValue = [this] (int src) { return src == int (Src::Lfo) ? 0.5f + 0.5f * lastLfo : srcValue[(size_t) src]; };
+
+    float shiftCv = 0.0f;
+    if (patch != nullptr)
+        if (const int s = patch->sourceFor (Dst::ShiftCv); s >= 0)
+            shiftCv = srcValue[(size_t) s]; // 1 Oktave pro Einheit, LFO bipolar
+    bank.setShift (params.shift + lastLfo * params.lfoToShift + shiftCv);
 
     // Sweep-Fenster: Gauss-Glocke, deren Mitte der LFO ueber die Baender schiebt
     const float centre = 0.5f + 0.5f * lastLfo;
@@ -112,10 +145,19 @@ void VocoderEngine::updateControls() noexcept
         const float d = (x - centre) / width;
         const float window = std::exp (-d * d);
         const float sweepWeight = 1.0f + params.sweep * (window - 1.0f);
-        const float level = std::max (0.0f, bandLevelFor (i) + bandCv[(size_t) i]) * sweepWeight;
-        if (params.mode == 1)
+        const float level = std::max (0.0f, bandLevelFor (i)) * sweepWeight;
+
+        // Band-VCA-Eingang: normal mit der eigenen Huellkurve verbunden; ein Kabel ersetzt sie
+        const int k = controlIndexFor (i, n);
+        const int src = patch != nullptr ? patch->sourceFor (Dst (k)) : -1;
+        if (src >= 0)
         {
-            bank.setBandOverride (i, level); // Filterbank: Pegel direkt aus Reglern/Sweep/CV
+            bank.setBandOverride (i, vcaValue (src) * level);
+            bank.setBandGain (i, 1.0f);
+        }
+        else if (params.mode == 1)
+        {
+            bank.setBandOverride (i, level); // Filterbank: Pegel direkt aus Reglern/Sweep
             bank.setBandGain (i, 1.0f);
         }
         else

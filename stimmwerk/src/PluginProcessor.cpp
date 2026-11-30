@@ -4,7 +4,8 @@
 
 namespace
 {
-const juce::Identifier presetProp ("presetName");
+const juce::Identifier presetProp ("presetName"), patchId ("PATCH"), cableId ("CABLE"),
+    dstProp ("dst"), srcProp ("src"), colourProp ("colour");
 } // namespace
 
 juce::AudioProcessor::BusesProperties StimmwerkProcessor::makeBuses (bool fx)
@@ -43,6 +44,8 @@ StimmwerkProcessor::StimmwerkProcessor (bool fxVariant)
         p.band[(size_t) i] = get (band (i));
     for (auto& e : uiBandEnv) e.store (0.0f);
     apvts.state.setProperty (presetProp, "Init", nullptr);
+    getPatchTree();
+    engine.setPatch (&patch);
 }
 
 StimmwerkProcessor::~StimmwerkProcessor() { cancelPendingUpdate(); }
@@ -308,6 +311,64 @@ bool StimmwerkProcessor::requestUserPreset (const juce::File& file)
     return true;
 }
 
+// ============================================================================ Patchbay
+juce::ValueTree StimmwerkProcessor::getPatchTree()
+{
+    auto tree = apvts.state.getChildWithName (patchId);
+    if (! tree.isValid())
+    {
+        tree = juce::ValueTree (patchId);
+        apvts.state.appendChild (tree, nullptr);
+    }
+    return tree;
+}
+
+void StimmwerkProcessor::syncPatchFromState()
+{
+    patch.clear();
+    for (const auto& c : getPatchTree())
+    {
+        const int d = c.getProperty (dstProp, -1), s = c.getProperty (srcProp, -1);
+        if (d >= 0 && d < sw::numDst && s >= 0 && s < sw::numSrc)
+            patch.connect (sw::Dst (d), sw::Src (s));
+    }
+}
+
+void StimmwerkProcessor::connectCable (sw::Dst dst, sw::Src src, juce::uint32 colour)
+{
+    disconnectCable (dst);
+    juce::ValueTree cable (cableId);
+    cable.setProperty (dstProp, int (dst), nullptr);
+    cable.setProperty (srcProp, int (src), nullptr);
+    cable.setProperty (colourProp, juce::String::toHexString ((juce::int64) colour), nullptr);
+    getPatchTree().appendChild (cable, nullptr);
+    patch.connect (dst, src);
+}
+
+void StimmwerkProcessor::disconnectCable (sw::Dst dst)
+{
+    auto tree = getPatchTree();
+    for (int i = tree.getNumChildren(); --i >= 0;)
+        if ((int) tree.getChild (i).getProperty (dstProp, -1) == int (dst))
+            tree.removeChild (i, nullptr);
+    patch.disconnect (dst);
+}
+
+juce::uint32 StimmwerkProcessor::getCableColour (sw::Dst dst) const
+{
+    for (const auto& c : apvts.state.getChildWithName (patchId))
+        if ((int) c.getProperty (dstProp, -1) == int (dst))
+            return (juce::uint32) c.getProperty (colourProp).toString().getHexValue64();
+    return swpresets::cableColours[0];
+}
+
+void StimmwerkProcessor::setCableColour (sw::Dst dst, juce::uint32 colour)
+{
+    for (auto c : getPatchTree())
+        if ((int) c.getProperty (dstProp, -1) == int (dst))
+            c.setProperty (colourProp, juce::String::toHexString ((juce::int64) colour), nullptr);
+}
+
 // ============================================================================ Presets
 int StimmwerkProcessor::getNumPrograms() { return (int) swpresets::factoryPresets().size(); }
 
@@ -336,6 +397,10 @@ void StimmwerkProcessor::loadFactoryPreset (int index)
         if (! sourceSet)
             if (auto* src = apvts.getParameter (pid::car_source)) src->setValueNotifyingHost (1.0f);
     }
+    getPatchTree().removeAllChildren (nullptr);
+    patch.clear();
+    for (const auto& c : preset.cables)
+        connectCable (c.dst, c.src, c.colour);
     apvts.state.setProperty (presetProp, preset.name, nullptr);
 }
 
@@ -368,6 +433,7 @@ bool StimmwerkProcessor::loadUserPreset (const juce::File& file)
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
             forceParametersFromState();
             apvts.state.setProperty (presetProp, file.getFileNameWithoutExtension(), nullptr);
+            syncPatchFromState();
             return true;
         }
     return false;
@@ -387,6 +453,7 @@ void StimmwerkProcessor::setStateInformation (const void* data, int sizeInBytes)
         return;
     apvts.replaceState (juce::ValueTree::fromXml (*xml));
     forceParametersFromState();
+    syncPatchFromState();
 }
 
 void StimmwerkProcessor::forceParametersFromState()

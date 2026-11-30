@@ -4,6 +4,7 @@
 #include "DspCommon.h"
 #include "FilterBank.h"
 #include "Lfo.h"
+#include "Patch.h"
 
 #include <array>
 
@@ -60,8 +61,10 @@ public:
     void setLfoRate (float hz) noexcept { lfoRateOverride = hz; }
     void setLfoPhase (float p) noexcept { lfo.setPhase (p); }
 
-    /** Zusaetzliche Steuerspannung pro Band (Patchbay), wird zum Bandpegel addiert. */
-    void setBandCv (int band, float cv) noexcept { bandCv[(size_t) std::clamp (band, 0, FilterBank::maxBands - 1)] = cv; }
+    /** Patchbay (gehoert dem Processor, nullptr = nur Normalverbindungen). */
+    void setPatch (const PatchState* p) noexcept { patch = p; }
+    /** Wert einer Patchbay-Quelle (fuer Tests/Anzeige). Huellkurven/Pegel 0..~1, LFO bipolar. */
+    float getSourceValue (Src s) const noexcept;
 
     /** modIn: Modulator mono (nullptr = Stille), carrierIn: externer Traeger mono (nullptr = keiner). */
     void render (const float* modIn, const float* carrierIn, float* outL, float* outR, int numSamples) noexcept;
@@ -86,7 +89,9 @@ private:
     float sampleRate = 48000.0f;
     float lfoRateOverride = -1.0f, lastLfo = 0.0f;
     int controlCounter = 0;
-    std::array<float, FilterBank::maxBands> bandCv {};
+    const PatchState* patch = nullptr;
+    std::array<float, numSrc> srcValue {}; // pro Steuer-Intervall aktualisiert
+    static int controlIndexFor (int band, int numBands) noexcept;
 
     // Modulator-Rauschsperre
     EnvelopeFollower gateFollower;

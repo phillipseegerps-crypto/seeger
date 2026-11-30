@@ -73,7 +73,7 @@ if(SW_BUILD_TESTS)
     FetchContent_MakeAvailable(Catch2)
 
     juce_add_console_app(SwTests PRODUCT_NAME "SwTests")
-    target_sources(SwTests PRIVATE ${SW_SOURCES} tests/DspTests.cpp tests/ProcessorTests.cpp)
+    target_sources(SwTests PRIVATE ${SW_SOURCES} tests/DspTests.cpp tests/ProcessorTests.cpp tests/ModTests.cpp)
     target_include_directories(SwTests PRIVATE src tests)
     target_compile_definitions(SwTests PRIVATE ${SW_DEFS} JUCE_STANDALONE_APPLICATION=1 SW_FX_VARIANT=0
         JucePlugin_Name="Siggis Stimmwerk" JucePlugin_VersionString="${PROJECT_VERSION}")

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Parameters.h"
+#include "dsp/Patch.h"
 #include "dsp/VocoderEngine.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -57,6 +58,13 @@ public:
 
     bool isFxVariant() const noexcept { return fx; }
 
+    // ---------------------------------------------------------------- Patchbay (nur Message-Thread)
+    void connectCable (sw::Dst dst, sw::Src src, juce::uint32 colour);
+    void disconnectCable (sw::Dst dst);
+    juce::uint32 getCableColour (sw::Dst dst) const;
+    void setCableColour (sw::Dst dst, juce::uint32 colour);
+    const sw::PatchState& getPatch() const noexcept { return patch; }
+
     juce::AudioProcessorValueTreeState apvts;
 
     /** Fuer die GUI (LED-/Pegelanzeigen). */
@@ -73,6 +81,8 @@ private:
     void updateEngineParams() noexcept;
     void handleMidi (const juce::MidiMessage& m) noexcept;
     void forceParametersFromState();
+    void syncPatchFromState();
+    juce::ValueTree getPatchTree();
     void handleAsyncUpdate() override;
     void requestPresetChange (std::function<void()> apply);
     void applyPresetFade (float* l, float* r, int numSamples) noexcept;
@@ -81,6 +91,7 @@ private:
 
     const bool fx;
     sw::VocoderEngine engine;
+    sw::PatchState patch;
     int currentProgram = 0;
     int droneNotePlaying = -1;
 
