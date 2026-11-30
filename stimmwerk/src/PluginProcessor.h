@@ -58,6 +58,13 @@ public:
 
     bool isFxVariant() const noexcept { return fx; }
 
+    // ---------------------------------------------------------------- MIDI-Learn (Instrument)
+    void startMidiLearn (int parameterIndex) noexcept { learnTarget.store (parameterIndex); }
+    void cancelMidiLearn() noexcept { learnTarget.store (-1); }
+    int getMidiLearnTarget() const noexcept { return learnTarget.load(); }
+    int getLearnedCc (int parameterIndex) const noexcept;
+    void clearMidiLearn (int parameterIndex) noexcept;
+
     // ---------------------------------------------------------------- Patchbay (nur Message-Thread)
     void connectCable (sw::Dst dst, sw::Src src, juce::uint32 colour);
     void disconnectCable (sw::Dst dst);
@@ -96,6 +103,11 @@ private:
     int droneNotePlaying = -1;
 
     std::vector<float> modScratch, carScratch;
+
+    // MIDI-Learn: CC -> Parameterindex (-1 = frei)
+    std::array<std::atomic<int>, 128> ccMap;
+    std::atomic<int> learnTarget { -1 };
+    juce::Array<juce::RangedAudioParameter*> paramList;
 
     struct Ptrs
     {

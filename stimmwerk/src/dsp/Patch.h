@@ -13,6 +13,13 @@ enum class Dst : int { Vca1 = 0, Vca2, Vca3, Vca4, Vca5, Vca6, Vca7, Vca8, Vca9,
 inline constexpr int numSrc = int (Src::Count);
 inline constexpr int numDst = int (Dst::Count);
 
+/** Normalverbindung je Eingang (ohne Kabel): Band-VCA n haengt an Huellkurve n, Shift-CV an nichts. */
+inline constexpr std::array<int, numDst> normalledSource { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, -1 };
+inline constexpr std::array<const char*, numSrc> srcNames {
+    "ENV 1", "ENV 2", "ENV 3", "ENV 4", "ENV 5", "ENV 6", "ENV 7", "ENV 8", "ENV 9", "ENV 10", "LFO", "LEVEL" };
+inline constexpr std::array<const char*, numDst> dstNames {
+    "VCA 1", "VCA 2", "VCA 3", "VCA 4", "VCA 5", "VCA 6", "VCA 7", "VCA 8", "VCA 9", "VCA 10", "SHIFT" };
+
 /**
     Lock-freier Patch-Zustand: pro Eingang die Quelle oder -1 (Normalverbindung).
     Schreiben nur vom Message-Thread, Lesen vom Audio-Thread.

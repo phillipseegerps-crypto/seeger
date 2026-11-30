@@ -30,7 +30,8 @@ else()
 endif()
 
 set(SW_DSP_SOURCES src/dsp/VocoderEngine.cpp)
-set(SW_SOURCES ${SW_DSP_SOURCES} src/Presets.cpp src/PluginProcessor.cpp src/PluginEditor.cpp)
+set(SW_SOURCES ${SW_DSP_SOURCES} src/Presets.cpp src/PluginProcessor.cpp src/PluginEditor.cpp
+    src/gui/Lettering.cpp src/gui/Controls.cpp src/gui/PanelBackground.cpp src/gui/PresetBar.cpp src/gui/Patchbay.cpp)
 set(SW_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 
 # ---------------------------------------------------------------- Plugins
@@ -79,6 +80,14 @@ if(SW_BUILD_TESTS)
         JucePlugin_Name="Siggis Stimmwerk" JucePlugin_VersionString="${PROJECT_VERSION}")
     target_link_libraries(SwTests PRIVATE juce::juce_audio_utils juce::juce_dsp Catch2::Catch2WithMain
         juce::juce_recommended_config_flags)
+
+    # Offscreen-Renderer fuer Panel-PNGs
+    juce_add_console_app(SwRender PRODUCT_NAME "SwRender")
+    target_sources(SwRender PRIVATE ${SW_SOURCES} tools/RenderPanel.cpp)
+    target_include_directories(SwRender PRIVATE src)
+    target_compile_definitions(SwRender PRIVATE ${SW_DEFS} JUCE_STANDALONE_APPLICATION=1 SW_FX_VARIANT=0
+        JucePlugin_Name="Siggis Stimmwerk" JucePlugin_VersionString="${PROJECT_VERSION}")
+    target_link_libraries(SwRender PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 
     enable_testing()
     add_test(NAME SwTests COMMAND SwTests)

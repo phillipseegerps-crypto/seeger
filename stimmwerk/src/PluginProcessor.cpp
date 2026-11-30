@@ -5,7 +5,8 @@
 namespace
 {
 const juce::Identifier presetProp ("presetName"), patchId ("PATCH"), cableId ("CABLE"),
-    dstProp ("dst"), srcProp ("src"), colourProp ("colour");
+    dstProp ("dst"), srcProp ("src"), colourProp ("colour"), learnId ("MIDILEARN"), mapId ("MAP"),
+    ccProp ("cc"), paramProp ("param");
 } // namespace
 
 juce::AudioProcessor::BusesProperties StimmwerkProcessor::makeBuses (bool fx)
@@ -46,6 +47,9 @@ StimmwerkProcessor::StimmwerkProcessor (bool fxVariant)
     apvts.state.setProperty (presetProp, "Init", nullptr);
     getPatchTree();
     engine.setPatch (&patch);
+    for (auto& c : ccMap) c.store (-1);
+    for (auto* prm : getParameters())
+        paramList.add (dynamic_cast<juce::RangedAudioParameter*> (prm));
 }
 
 StimmwerkProcessor::~StimmwerkProcessor() { cancelPendingUpdate(); }
@@ -133,6 +137,32 @@ void StimmwerkProcessor::handleMidi (const juce::MidiMessage& m) noexcept
         engine.allNotesOff();
         droneNotePlaying = -1; // Drone wird im naechsten Block neu angeschlagen
     }
+    else if (m.isController())
+    {
+        const int cc = m.getControllerNumber();
+        if (const int target = learnTarget.load(); target >= 0)
+        {
+            for (auto& c : ccMap) // ein CC steuert genau einen Parameter
+                if (c.load() == target) c.store (-1);
+            ccMap[(size_t) cc].store (target);
+            learnTarget.store (-1);
+        }
+        if (auto* prm = paramList[ccMap[(size_t) cc].load()])
+            prm->setValueNotifyingHost (float (m.getControllerValue()) / 127.0f);
+    }
+}
+
+int StimmwerkProcessor::getLearnedCc (int parameterIndex) const noexcept
+{
+    for (size_t cc = 0; cc < ccMap.size(); ++cc)
+        if (ccMap[cc].load() == parameterIndex) return (int) cc;
+    return -1;
+}
+
+void StimmwerkProcessor::clearMidiLearn (int parameterIndex) noexcept
+{
+    for (auto& c : ccMap)
+        if (c.load() == parameterIndex) c.store (-1);
 }
 
 void StimmwerkProcessor::renderChunk (const float* mod, const float* car, float* l, float* r, int n) noexcept
@@ -442,7 +472,19 @@ bool StimmwerkProcessor::loadUserPreset (const juce::File& file)
 // ============================================================================ State
 void StimmwerkProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (auto xml = apvts.copyState().createXml())
+    auto state = apvts.copyState();
+    state.removeChild (state.getChildWithName (learnId), nullptr);
+    juce::ValueTree learn (learnId);
+    for (size_t cc = 0; cc < ccMap.size(); ++cc)
+        if (auto* prm = paramList[ccMap[cc].load()])
+        {
+            juce::ValueTree m (mapId);
+            m.setProperty (ccProp, (int) cc, nullptr);
+            m.setProperty (paramProp, prm->getParameterID(), nullptr);
+            learn.appendChild (m, nullptr);
+        }
+    state.appendChild (learn, nullptr);
+    if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
@@ -451,7 +493,18 @@ void StimmwerkProcessor::setStateInformation (const void* data, int sizeInBytes)
     auto xml = getXmlFromBinary (data, sizeInBytes);
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
         return;
-    apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    auto tree = juce::ValueTree::fromXml (*xml);
+    for (auto& c : ccMap) c.store (-1);
+    for (const auto& m : tree.getChildWithName (learnId))
+    {
+        const int cc = m.getProperty (ccProp, -1);
+        const auto id = m.getProperty (paramProp).toString();
+        for (int i = 0; i < paramList.size(); ++i)
+            if (paramList[i] != nullptr && paramList[i]->getParameterID() == id && juce::isPositiveAndBelow (cc, 128))
+                ccMap[(size_t) cc].store (i);
+    }
+    tree.removeChild (tree.getChildWithName (learnId), nullptr);
+    apvts.replaceState (tree);
     forceParametersFromState();
     syncPatchFromState();
 }
