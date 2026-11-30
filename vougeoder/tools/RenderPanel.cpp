@@ -15,7 +15,7 @@ int main (int argc, char* argv[])
     const int preset = argc > 3 ? std::atoi (argv[3]) : 0;
     const bool fx = argc > 4 && juce::String (argv[4]) == "fx";
 
-    StimmwerkProcessor proc (fx);
+    VougeoderProcessor proc (fx);
     if (preset > 0 && preset < proc.getNumPrograms()) proc.setCurrentProgram (preset);
 
     // Kurzer Lauf mit synthetischer "Stimme" (Saegezahn mit wanderndem Formant) und gehaltener Note,
@@ -41,7 +41,7 @@ int main (int argc, char* argv[])
         proc.processBlock (buf, midi);
     }
 
-    std::unique_ptr<StimmwerkEditor> editor (dynamic_cast<StimmwerkEditor*> (proc.createEditor()));
+    std::unique_ptr<VougeoderEditor> editor (dynamic_cast<VougeoderEditor*> (proc.createEditor()));
     const auto img = editor->renderSnapshot (scale);
     out.deleteFile();
     juce::FileOutputStream stream (out);

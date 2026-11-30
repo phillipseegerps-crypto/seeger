@@ -146,14 +146,14 @@ TEST_CASE ("Patchbay: Shift-CV verschiebt die Formanten", "[patch]")
 TEST_CASE ("Patchbay: Kabel landen im State und in Presets", "[patch][state]")
 {
     juce::ScopedJuceInitialiser_GUI init;
-    StimmwerkProcessor a (false);
+    VougeoderProcessor a (false);
     a.connectCable (Dst::Vca3, Src::Env7, 0xff112233);
     a.connectCable (Dst::ShiftCv, Src::Lfo, 0xff445566);
     a.connectCable (Dst::Vca3, Src::Lfo, 0xff778899); // Umstecken ersetzt
     juce::MemoryBlock block;
     a.getStateInformation (block);
 
-    StimmwerkProcessor b (false);
+    VougeoderProcessor b (false);
     b.setStateInformation (block.getData(), (int) block.getSize());
     CHECK (b.getPatch().sourceFor (Dst::Vca3) == int (Src::Lfo));
     CHECK (b.getPatch().sourceFor (Dst::ShiftCv) == int (Src::Lfo));

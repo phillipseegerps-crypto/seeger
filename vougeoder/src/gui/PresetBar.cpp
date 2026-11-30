@@ -3,7 +3,7 @@
 #include "../PluginProcessor.h"
 #include "../Presets.h"
 
-PresetBar::PresetBar (StimmwerkProcessor& p) : processor (p)
+PresetBar::PresetBar (VougeoderProcessor& p) : processor (p)
 {
     startTimerHz (8);
 }
@@ -93,7 +93,7 @@ void PresetBar::step (int delta)
 
 juce::Array<juce::File> PresetBar::userPresets() const
 {
-    auto files = StimmwerkProcessor::getUserPresetFolder().findChildFiles (juce::File::findFiles, false, "*.swpreset");
+    auto files = VougeoderProcessor::getUserPresetFolder().findChildFiles (juce::File::findFiles, false, "*.vgpreset");
     files.sort();
     return files;
 }
@@ -135,7 +135,7 @@ void PresetBar::showPresetMenu()
         if (r >= 1 && r < 1000)          self.processor.requestFactoryPreset (r - 1);
         else if (r >= 1000 && r < 2000)  self.processor.requestUserPreset (files[r - 1000]);
         else if (r == 2000)              self.saveAs();
-        else if (r == 2001)              StimmwerkProcessor::getUserPresetFolder().startAsProcess();
+        else if (r == 2001)              VougeoderProcessor::getUserPresetFolder().startAsProcess();
         self.repaint();
     });
 }
@@ -143,8 +143,8 @@ void PresetBar::showPresetMenu()
 void PresetBar::saveAs()
 {
     chooser = std::make_unique<juce::FileChooser> ("Preset speichern",
-        StimmwerkProcessor::getUserPresetFolder().getChildFile (processor.getPresetName() + ".swpreset"),
-        "*.swpreset");
+        VougeoderProcessor::getUserPresetFolder().getChildFile (processor.getPresetName() + ".vgpreset"),
+        "*.vgpreset");
     juce::Component::SafePointer<PresetBar> safe (this);
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                               | juce::FileBrowserComponent::warnAboutOverwriting,
@@ -153,7 +153,7 @@ void PresetBar::saveAs()
         if (safe == nullptr) return;
         const auto f = fc.getResult();
         if (f != juce::File())
-            safe->processor.saveUserPreset (f.withFileExtension (".swpreset"));
+            safe->processor.saveUserPreset (f.withFileExtension (".vgpreset"));
         safe->repaint();
     });
 }

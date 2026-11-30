@@ -1,8 +1,8 @@
-name: Siggis Stimmwerk
+name: Siggis Vougeoder
 
 on:
   push:
-    paths: ["stimmwerk/**", ".github/workflows/stimmwerk.yml"]
+    paths: ["vougeoder/**", ".github/workflows/vougeoder.yml"]
   workflow_dispatch:
 
 jobs:
@@ -10,7 +10,7 @@ jobs:
     runs-on: windows-latest
     defaults:
       run:
-        working-directory: stimmwerk
+        working-directory: vougeoder
     steps:
       - uses: actions/checkout@v7
 
@@ -24,20 +24,20 @@ jobs:
       # Plugins sofort bereitstellen (zum Testen in Ableton), unabhaengig von den Folgeschritten
       - uses: actions/upload-artifact@v7
         with:
-          name: SiggisStimmwerk-Windows-x64
+          name: SiggisVougeoder-Windows-x64
           path: |
-            stimmwerk/build/SiggisStimmwerk_artefacts/Release/VST3/
-            stimmwerk/build/SiggisStimmwerkFX_artefacts/Release/VST3/
-            stimmwerk/build/SiggisStimmwerk_artefacts/Release/Standalone/*.exe
+            vougeoder/build/SiggisVougeoder_artefacts/Release/VST3/
+            vougeoder/build/SiggisVougeoderFX_artefacts/Release/VST3/
+            vougeoder/build/SiggisVougeoder_artefacts/Release/Standalone/*.exe
 
       - name: Unit-Tests
         run: ./build/SwTests_artefacts/Release/SwTests.exe
 
       - name: Lasttest (16 Instanzen je Variante, 48 kHz / 128 Samples)
         run: |
-          ./build/SwLoadTest_artefacts/Release/SwLoadTest.exe "build/SiggisStimmwerk_artefacts/Release/VST3/Siggis Stimmwerk.vst3" 16 10 128
+          ./build/SwLoadTest_artefacts/Release/SwLoadTest.exe "build/SiggisVougeoder_artefacts/Release/VST3/Siggis Vougeoder.vst3" 16 10 128
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          ./build/SwLoadTest_artefacts/Release/SwLoadTest.exe "build/SiggisStimmwerkFX_artefacts/Release/VST3/Siggis Stimmwerk FX.vst3" 16 10 128
+          ./build/SwLoadTest_artefacts/Release/SwLoadTest.exe "build/SiggisVougeoderFX_artefacts/Release/VST3/Siggis Vougeoder FX.vst3" 16 10 128
 
       - name: pluginval herunterladen
         shell: pwsh
@@ -49,8 +49,8 @@ jobs:
       - name: pluginval (strictness 10, beide Varianten)
         shell: pwsh
         run: |
-          foreach ($plug in @('build/SiggisStimmwerk_artefacts/Release/VST3/Siggis Stimmwerk.vst3',
-                              'build/SiggisStimmwerkFX_artefacts/Release/VST3/Siggis Stimmwerk FX.vst3')) {
+          foreach ($plug in @('build/SiggisVougeoder_artefacts/Release/VST3/Siggis Vougeoder.vst3',
+                              'build/SiggisVougeoderFX_artefacts/Release/VST3/Siggis Vougeoder FX.vst3')) {
             $pvArgs = @('--strictness-level', '10', '--verbose', '--output-dir', 'pv-log', "`"$plug`"")
             $p = Start-Process -FilePath ./pv/pluginval.exe -ArgumentList $pvArgs -Wait -PassThru -NoNewWindow
             "pluginval $plug Exit-Code: $($p.ExitCode)"
@@ -61,5 +61,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stimmwerk-pluginval-log
-          path: stimmwerk/pv-log/
+          name: vougeoder-pluginval-log
+          path: vougeoder/pv-log/

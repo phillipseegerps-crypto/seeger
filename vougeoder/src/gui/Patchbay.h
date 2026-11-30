@@ -3,7 +3,7 @@
 #include "Theme.h"
 #include "../dsp/Patch.h"
 
-class StimmwerkProcessor;
+class VougeoderProcessor;
 class Patchbay;
 
 /** Eine 3,5-mm-Buchse der Patchbay. */
@@ -54,10 +54,10 @@ private:
 class Patchbay
 {
 public:
-    Patchbay (StimmwerkProcessor& p, juce::Component& parent);
+    Patchbay (VougeoderProcessor& p, juce::Component& parent);
 
     juce::Point<float> jackCentre (bool input, int index) const;
-    StimmwerkProcessor& getProcessor() { return processor; }
+    VougeoderProcessor& getProcessor() { return processor; }
 
     // Interaktion (aufgerufen von den Buchsen, Koordinaten in Parent-Koordinaten)
     void beginDrag (Jack& from, juce::Point<float> pos);
@@ -86,7 +86,7 @@ private:
     juce::Colour nextColour();
     juce::int64 patchFingerprint() const;
 
-    StimmwerkProcessor& processor;
+    VougeoderProcessor& processor;
     juce::Component& parent;
     std::vector<std::unique_ptr<Jack>> inputs, outputs;
     std::unique_ptr<CableLayer> layer;

@@ -190,7 +190,7 @@ void PanelBackground::paintLogo (juce::Graphics& g)
 {
     using namespace theme;
     // Schriftzug: eigene Monoline-Versalien, graviert (Schatten + Bone-White), Kupferlinie darunter
-    const juce::String a = "SIGGIS", b = "STIMMWERK";
+    const juce::String a = "SIGGIS", b = "VOUGEODER";
     const float cap = 20.0f, tr = 0.30f;
     const float x = 72.0f, y = 18.0f;
     const auto stroke = juce::PathStrokeType (2.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);

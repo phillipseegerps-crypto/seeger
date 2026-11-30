@@ -184,7 +184,7 @@ void CableLayer::paint (juce::Graphics& g)
 }
 
 // ============================================================================ Patchbay
-Patchbay::Patchbay (StimmwerkProcessor& p, juce::Component& par)
+Patchbay::Patchbay (VougeoderProcessor& p, juce::Component& par)
     : processor (p), parent (par)
 {
     using namespace theme::area;

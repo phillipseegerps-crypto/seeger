@@ -12,7 +12,7 @@
 class PanelContent final : public juce::Component
 {
 public:
-    explicit PanelContent (StimmwerkProcessor&);
+    explicit PanelContent (VougeoderProcessor&);
     void resized() override {}
 
     void updateIndicators();
@@ -26,7 +26,7 @@ private:
     LeverSwitch& lever (const juce::String& id, const juce::String& label, juce::StringArray positions,
                         juce::Rectangle<int> bounds);
 
-    StimmwerkProcessor& processor;
+    VougeoderProcessor& processor;
     std::vector<std::unique_ptr<ParamControl>> controls;
     std::array<Fader*, pid::numBandControls> faders {};
     Led modLed, lfoLed, carrierLed;
@@ -34,11 +34,11 @@ private:
     int lastLearnTarget = -2;
 };
 
-class StimmwerkEditor final : public juce::AudioProcessorEditor, private juce::Timer
+class VougeoderEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
-    explicit StimmwerkEditor (StimmwerkProcessor&);
-    ~StimmwerkEditor() override;
+    explicit VougeoderEditor (VougeoderProcessor&);
+    ~VougeoderEditor() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -49,8 +49,8 @@ public:
 private:
     void timerCallback() override;
 
-    StimmwerkProcessor& processor;
+    VougeoderProcessor& processor;
     PanelContent content;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StimmwerkEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VougeoderEditor)
 };

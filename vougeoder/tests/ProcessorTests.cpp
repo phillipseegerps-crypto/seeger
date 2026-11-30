@@ -66,7 +66,7 @@ struct Rig
         prm->setValueNotifyingHost (prm->convertTo0to1 (plain));
     }
 
-    StimmwerkProcessor proc;
+    VougeoderProcessor proc;
 };
 
 std::vector<float> noise (float amp, size_t n, uint32_t seed)
@@ -81,7 +81,7 @@ std::vector<float> noise (float amp, size_t n, uint32_t seed)
 TEST_CASE ("Parameter: eindeutige IDs, alle automatisierbar", "[params]")
 {
     runtime();
-    StimmwerkProcessor proc (false);
+    VougeoderProcessor proc (false);
     std::set<juce::String> ids;
     for (auto* prm : proc.getParameters())
     {
@@ -98,7 +98,7 @@ TEST_CASE ("Busse: Instrument und Effekt mit Sidechain, Stereo/Mono", "[processo
     runtime();
     for (bool fx : { false, true })
     {
-        StimmwerkProcessor proc (fx);
+        VougeoderProcessor proc (fx);
         CHECK (proc.getBusCount (true) == 2);
         CHECK (proc.getBus (true, 1)->isEnabled());           // Sidechain immer an
         CHECK (proc.getBus (true, 0)->isEnabled() == fx);     // Haupteingang nur beim Effekt standardmaessig
@@ -165,7 +165,7 @@ TEST_CASE ("Effekt: Spur ist der Traeger, Sidechain der Modulator", "[processor]
 TEST_CASE ("State: Roundtrip inkl. Bool/Choice und Presetname", "[state]")
 {
     runtime();
-    StimmwerkProcessor a (false);
+    VougeoderProcessor a (false);
     auto set = [&a] (const juce::String& id, float plain)
     {
         auto* prm = a.apvts.getParameter (id);
@@ -180,7 +180,7 @@ TEST_CASE ("State: Roundtrip inkl. Bool/Choice und Presetname", "[state]")
     juce::MemoryBlock block;
     a.getStateInformation (block);
 
-    StimmwerkProcessor b (false);
+    VougeoderProcessor b (false);
     b.setStateInformation (block.getData(), (int) block.getSize());
     auto plain = [&b] (const char* id) { return b.apvts.getRawParameterValue (id)->load(); };
     CHECK (plain (pid::mode) == Approx (1.0f));
@@ -194,7 +194,7 @@ TEST_CASE ("State: Roundtrip inkl. Bool/Choice und Presetname", "[state]")
 TEST_CASE ("Presets: Anzahl, Namen eindeutig, Werte im Bereich, Kategorien", "[presets]")
 {
     runtime();
-    StimmwerkProcessor proc (false);
+    VougeoderProcessor proc (false);
     const auto& all = swpresets::factoryPresets();
     CHECK (all.size() == 64);
     CHECK (all[0].name == "Init");

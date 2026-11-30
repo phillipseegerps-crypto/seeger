@@ -18,7 +18,7 @@ juce::Font valueFont (float h) { return juce::FontOptions (h, juce::Font::plain)
 } // namespace
 
 // ============================================================================ ParamControl
-ParamControl::ParamControl (StimmwerkProcessor& p, const juce::String& paramId, juce::String labelText)
+ParamControl::ParamControl (VougeoderProcessor& p, const juce::String& paramId, juce::String labelText)
     : processor (p),
       param (*p.apvts.getParameter (paramId)),
       attachment (param, [this] (float v) { value = v; repaint(); }, nullptr),
@@ -73,7 +73,7 @@ void ParamControl::showContextMenu()
 }
 
 // ============================================================================ Knob
-Knob::Knob (StimmwerkProcessor& p, const juce::String& paramId, const juce::String& labelText,
+Knob::Knob (VougeoderProcessor& p, const juce::String& paramId, const juce::String& labelText,
             Style s, float d)
     : ParamControl (p, paramId, labelText), style (s), diameter (d)
 {
@@ -287,7 +287,7 @@ void Knob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDeta
 }
 
 // ============================================================================ LeverSwitch
-LeverSwitch::LeverSwitch (StimmwerkProcessor& p, const juce::String& paramId,
+LeverSwitch::LeverSwitch (VougeoderProcessor& p, const juce::String& paramId,
                           const juce::String& labelText, juce::StringArray positionLabels)
     : ParamControl (p, paramId, labelText), positions (std::move (positionLabels))
 {
@@ -411,7 +411,7 @@ void LeverSwitch::mouseDrag (const juce::MouseEvent& e)
 }
 
 // ============================================================================ LedButton / Led
-LedButton::LedButton (StimmwerkProcessor& p, const juce::String& paramId, const juce::String& labelText)
+LedButton::LedButton (VougeoderProcessor& p, const juce::String& paramId, const juce::String& labelText)
     : ParamControl (p, paramId, labelText)
 {
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
@@ -472,7 +472,7 @@ namespace
 constexpr float capHeight = 26.0f, slotTop = 14.0f, slotBottomMargin = 30.0f, ledSegments = 8.0f;
 }
 
-Fader::Fader (StimmwerkProcessor& p, const juce::String& paramId, const juce::String& labelText)
+Fader::Fader (VougeoderProcessor& p, const juce::String& paramId, const juce::String& labelText)
     : ParamControl (p, paramId, labelText)
 {
     setMouseCursor (juce::MouseCursor::UpDownResizeCursor);

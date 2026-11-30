@@ -9,7 +9,7 @@ const juce::Identifier presetProp ("presetName"), patchId ("PATCH"), cableId ("C
     ccProp ("cc"), paramProp ("param");
 } // namespace
 
-juce::AudioProcessor::BusesProperties StimmwerkProcessor::makeBuses (bool fx)
+juce::AudioProcessor::BusesProperties VougeoderProcessor::makeBuses (bool fx)
 {
     // Haupteingang: beim Effekt der Traeger (Spur, auf der das Plugin sitzt), beim Instrument
     // standardmaessig aus. Zweiter Eingang = Sidechain (Modulator, z. B. Gesang).
@@ -19,9 +19,9 @@ juce::AudioProcessor::BusesProperties StimmwerkProcessor::makeBuses (bool fx)
         .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
 }
 
-StimmwerkProcessor::StimmwerkProcessor (bool fxVariant)
+VougeoderProcessor::VougeoderProcessor (bool fxVariant)
     : AudioProcessor (makeBuses (fxVariant)),
-      apvts (*this, nullptr, "SiggisStimmwerk", swparams::createLayout (fxVariant)),
+      apvts (*this, nullptr, "SiggisVougeoder", swparams::createLayout (fxVariant)),
       fx (fxVariant)
 {
     auto get = [this] (const juce::String& id)
@@ -52,10 +52,10 @@ StimmwerkProcessor::StimmwerkProcessor (bool fxVariant)
         paramList.add (dynamic_cast<juce::RangedAudioParameter*> (prm));
 }
 
-StimmwerkProcessor::~StimmwerkProcessor() { cancelPendingUpdate(); }
+VougeoderProcessor::~VougeoderProcessor() { cancelPendingUpdate(); }
 
 // ============================================================================ Audio
-void StimmwerkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void VougeoderProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     const auto n = (size_t) juce::jmax (samplesPerBlock, 8192); // Reserve, falls der Host groessere Bloecke schickt
     modScratch.assign (n, 0.0f);
@@ -69,7 +69,7 @@ void StimmwerkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     prepared.store (true);
 }
 
-bool StimmwerkProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+bool VougeoderProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto out = layouts.getMainOutputChannelSet();
     if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono())
@@ -83,7 +83,7 @@ bool StimmwerkProcessor::isBusesLayoutSupported (const BusesLayout& layouts) con
     return true;
 }
 
-void StimmwerkProcessor::updateEngineParams() noexcept
+void VougeoderProcessor::updateEngineParams() noexcept
 {
     sw::EngineParams e;
     e.mode = int (p.mode->load());
@@ -124,7 +124,7 @@ void StimmwerkProcessor::updateEngineParams() noexcept
     engine.setParams (e);
 }
 
-void StimmwerkProcessor::handleMidi (const juce::MidiMessage& m) noexcept
+void VougeoderProcessor::handleMidi (const juce::MidiMessage& m) noexcept
 {
     if (m.isNoteOn())
         engine.noteOn (m.getNoteNumber(), m.getFloatVelocity());
@@ -152,25 +152,25 @@ void StimmwerkProcessor::handleMidi (const juce::MidiMessage& m) noexcept
     }
 }
 
-int StimmwerkProcessor::getLearnedCc (int parameterIndex) const noexcept
+int VougeoderProcessor::getLearnedCc (int parameterIndex) const noexcept
 {
     for (size_t cc = 0; cc < ccMap.size(); ++cc)
         if (ccMap[cc].load() == parameterIndex) return (int) cc;
     return -1;
 }
 
-void StimmwerkProcessor::clearMidiLearn (int parameterIndex) noexcept
+void VougeoderProcessor::clearMidiLearn (int parameterIndex) noexcept
 {
     for (auto& c : ccMap)
         if (c.load() == parameterIndex) c.store (-1);
 }
 
-void StimmwerkProcessor::renderChunk (const float* mod, const float* car, float* l, float* r, int n) noexcept
+void VougeoderProcessor::renderChunk (const float* mod, const float* car, float* l, float* r, int n) noexcept
 {
     engine.render (mod, car, l, r, n);
 }
 
-void StimmwerkProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void VougeoderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     lastProcessMs.store (juce::Time::getMillisecondCounter());
@@ -271,7 +271,7 @@ void StimmwerkProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 }
 
 // ============================================================================ Presetwechsel mit Blende
-void StimmwerkProcessor::applyPresetFade (float* l, float* r, int numSamples) noexcept
+void VougeoderProcessor::applyPresetFade (float* l, float* r, int numSamples) noexcept
 {
     const int state = presetSwitch.load();
     if (state == switchIdle && presetFadeGain >= 1.0f)
@@ -290,12 +290,12 @@ void StimmwerkProcessor::applyPresetFade (float* l, float* r, int numSamples) no
         triggerAsyncUpdate();
 }
 
-bool StimmwerkProcessor::isAudioRunning() const noexcept
+bool VougeoderProcessor::isAudioRunning() const noexcept
 {
     return prepared.load() && juce::Time::getMillisecondCounter() - lastProcessMs.load() < 250;
 }
 
-void StimmwerkProcessor::requestPresetChange (std::function<void()> apply)
+void VougeoderProcessor::requestPresetChange (std::function<void()> apply)
 {
     if (! isAudioRunning())
     {
@@ -312,7 +312,7 @@ void StimmwerkProcessor::requestPresetChange (std::function<void()> apply)
     }
 }
 
-void StimmwerkProcessor::handleAsyncUpdate()
+void VougeoderProcessor::handleAsyncUpdate()
 {
     if (presetSwitch.load() != switchMuted)
         return;
@@ -324,7 +324,7 @@ void StimmwerkProcessor::handleAsyncUpdate()
     presetSwitch.store (switchApplied);
 }
 
-void StimmwerkProcessor::requestFactoryPreset (int index)
+void VougeoderProcessor::requestFactoryPreset (int index)
 {
     if (! juce::isPositiveAndBelow (index, getNumPrograms()))
         return;
@@ -332,7 +332,7 @@ void StimmwerkProcessor::requestFactoryPreset (int index)
     requestPresetChange ([this, index] { loadFactoryPreset (index); });
 }
 
-bool StimmwerkProcessor::requestUserPreset (const juce::File& file)
+bool VougeoderProcessor::requestUserPreset (const juce::File& file)
 {
     auto xml = juce::XmlDocument::parse (file);
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
@@ -342,7 +342,7 @@ bool StimmwerkProcessor::requestUserPreset (const juce::File& file)
 }
 
 // ============================================================================ Patchbay
-juce::ValueTree StimmwerkProcessor::getPatchTree()
+juce::ValueTree VougeoderProcessor::getPatchTree()
 {
     auto tree = apvts.state.getChildWithName (patchId);
     if (! tree.isValid())
@@ -353,7 +353,7 @@ juce::ValueTree StimmwerkProcessor::getPatchTree()
     return tree;
 }
 
-void StimmwerkProcessor::syncPatchFromState()
+void VougeoderProcessor::syncPatchFromState()
 {
     patch.clear();
     for (const auto& c : getPatchTree())
@@ -364,7 +364,7 @@ void StimmwerkProcessor::syncPatchFromState()
     }
 }
 
-void StimmwerkProcessor::connectCable (sw::Dst dst, sw::Src src, juce::uint32 colour)
+void VougeoderProcessor::connectCable (sw::Dst dst, sw::Src src, juce::uint32 colour)
 {
     disconnectCable (dst);
     juce::ValueTree cable (cableId);
@@ -375,7 +375,7 @@ void StimmwerkProcessor::connectCable (sw::Dst dst, sw::Src src, juce::uint32 co
     patch.connect (dst, src);
 }
 
-void StimmwerkProcessor::disconnectCable (sw::Dst dst)
+void VougeoderProcessor::disconnectCable (sw::Dst dst)
 {
     auto tree = getPatchTree();
     for (int i = tree.getNumChildren(); --i >= 0;)
@@ -384,7 +384,7 @@ void StimmwerkProcessor::disconnectCable (sw::Dst dst)
     patch.disconnect (dst);
 }
 
-juce::uint32 StimmwerkProcessor::getCableColour (sw::Dst dst) const
+juce::uint32 VougeoderProcessor::getCableColour (sw::Dst dst) const
 {
     for (const auto& c : apvts.state.getChildWithName (patchId))
         if ((int) c.getProperty (dstProp, -1) == int (dst))
@@ -392,7 +392,7 @@ juce::uint32 StimmwerkProcessor::getCableColour (sw::Dst dst) const
     return swpresets::cableColours[0];
 }
 
-void StimmwerkProcessor::setCableColour (sw::Dst dst, juce::uint32 colour)
+void VougeoderProcessor::setCableColour (sw::Dst dst, juce::uint32 colour)
 {
     for (auto c : getPatchTree())
         if ((int) c.getProperty (dstProp, -1) == int (dst))
@@ -400,21 +400,21 @@ void StimmwerkProcessor::setCableColour (sw::Dst dst, juce::uint32 colour)
 }
 
 // ============================================================================ Presets
-int StimmwerkProcessor::getNumPrograms() { return (int) swpresets::factoryPresets().size(); }
+int VougeoderProcessor::getNumPrograms() { return (int) swpresets::factoryPresets().size(); }
 
-const juce::String StimmwerkProcessor::getProgramName (int index)
+const juce::String VougeoderProcessor::getProgramName (int index)
 {
     const auto& all = swpresets::factoryPresets();
     return juce::isPositiveAndBelow (index, (int) all.size()) ? all[(size_t) index].name : juce::String();
 }
 
-void StimmwerkProcessor::setCurrentProgram (int index)
+void VougeoderProcessor::setCurrentProgram (int index)
 {
     if (juce::isPositiveAndBelow (index, getNumPrograms()))
         loadFactoryPreset (index);
 }
 
-void StimmwerkProcessor::loadFactoryPreset (int index)
+void VougeoderProcessor::loadFactoryPreset (int index)
 {
     const auto& preset = swpresets::factoryPresets()[(size_t) index];
     currentProgram = index;
@@ -434,20 +434,20 @@ void StimmwerkProcessor::loadFactoryPreset (int index)
     apvts.state.setProperty (presetProp, preset.name, nullptr);
 }
 
-juce::String StimmwerkProcessor::getPresetName() const
+juce::String VougeoderProcessor::getPresetName() const
 {
     return apvts.state.getProperty (presetProp, "Init").toString();
 }
 
-juce::File StimmwerkProcessor::getUserPresetFolder()
+juce::File VougeoderProcessor::getUserPresetFolder()
 {
     auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                   .getChildFile ("Siggis Stimmwerk").getChildFile ("Presets");
+                   .getChildFile ("Siggis Vougeoder").getChildFile ("Presets");
     dir.createDirectory();
     return dir;
 }
 
-bool StimmwerkProcessor::saveUserPreset (const juce::File& file)
+bool VougeoderProcessor::saveUserPreset (const juce::File& file)
 {
     apvts.state.setProperty (presetProp, file.getFileNameWithoutExtension(), nullptr);
     if (auto xml = apvts.copyState().createXml())
@@ -455,7 +455,7 @@ bool StimmwerkProcessor::saveUserPreset (const juce::File& file)
     return false;
 }
 
-bool StimmwerkProcessor::loadUserPreset (const juce::File& file)
+bool VougeoderProcessor::loadUserPreset (const juce::File& file)
 {
     if (auto xml = juce::XmlDocument::parse (file))
         if (xml->hasTagName (apvts.state.getType()))
@@ -470,7 +470,7 @@ bool StimmwerkProcessor::loadUserPreset (const juce::File& file)
 }
 
 // ============================================================================ State
-void StimmwerkProcessor::getStateInformation (juce::MemoryBlock& destData)
+void VougeoderProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.removeChild (state.getChildWithName (learnId), nullptr);
@@ -488,7 +488,7 @@ void StimmwerkProcessor::getStateInformation (juce::MemoryBlock& destData)
         copyXmlToBinary (*xml, destData);
 }
 
-void StimmwerkProcessor::setStateInformation (const void* data, int sizeInBytes)
+void VougeoderProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     auto xml = getXmlFromBinary (data, sizeInBytes);
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
@@ -509,7 +509,7 @@ void StimmwerkProcessor::setStateInformation (const void* data, int sizeInBytes)
     syncPatchFromState();
 }
 
-void StimmwerkProcessor::forceParametersFromState()
+void VougeoderProcessor::forceParametersFromState()
 {
     // replaceState() aktualisiert einen Parameter nur, wenn sich dessen Klartextwert aendert.
     // Bools/Choices koennen normalisierte Zwischenwerte tragen; daher jeden Parameter explizit setzen.

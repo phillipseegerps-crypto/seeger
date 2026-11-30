@@ -4,13 +4,13 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-class StimmwerkProcessor;
+class VougeoderProcessor;
 
 /** Basis fuer alle parametergebundenen Bedienelemente (Attachment, MIDI-Learn-Menue). */
 class ParamControl : public juce::Component
 {
 public:
-    ParamControl (StimmwerkProcessor& p, const juce::String& paramId, juce::String labelText);
+    ParamControl (VougeoderProcessor& p, const juce::String& paramId, juce::String labelText);
     ~ParamControl() override = default;
 
     juce::RangedAudioParameter& getParam() noexcept { return param; }
@@ -22,7 +22,7 @@ protected:
     void setNormalised (float norm, bool asGesture);
     bool isLearning() const;
 
-    StimmwerkProcessor& processor;
+    VougeoderProcessor& processor;
     juce::RangedAudioParameter& param;
     juce::ParameterAttachment attachment;
     juce::String label;
@@ -36,7 +36,7 @@ class Knob final : public ParamControl
 public:
     enum class Style { Bakelite, Knurled };
 
-    Knob (StimmwerkProcessor& p, const juce::String& paramId, const juce::String& labelText,
+    Knob (VougeoderProcessor& p, const juce::String& paramId, const juce::String& labelText,
           Style s, float diameter);
 
     void setBipolar (bool b) { bipolar = b; repaint(); }
@@ -71,7 +71,7 @@ private:
 class LeverSwitch final : public ParamControl
 {
 public:
-    LeverSwitch (StimmwerkProcessor& p, const juce::String& paramId, const juce::String& labelText,
+    LeverSwitch (VougeoderProcessor& p, const juce::String& paramId, const juce::String& labelText,
                  juce::StringArray positionLabels);
 
     void paint (juce::Graphics&) override;
@@ -94,7 +94,7 @@ private:
 class LedButton final : public ParamControl
 {
 public:
-    LedButton (StimmwerkProcessor& p, const juce::String& paramId, const juce::String& labelText);
+    LedButton (VougeoderProcessor& p, const juce::String& paramId, const juce::String& labelText);
     void setHighlight (bool h) { if (h != highlight) { highlight = h; repaint(); } }
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -122,7 +122,7 @@ private:
 class Fader final : public ParamControl
 {
 public:
-    Fader (StimmwerkProcessor& p, const juce::String& paramId, const juce::String& labelText);
+    Fader (VougeoderProcessor& p, const juce::String& paramId, const juce::String& labelText);
 
     /** Pegel der Band-Huellkurve 0..1 fuer die LED-Kette. */
     void setMeter (float level);

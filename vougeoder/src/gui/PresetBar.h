@@ -2,13 +2,13 @@
 
 #include "Theme.h"
 
-class StimmwerkProcessor;
+class VougeoderProcessor;
 
 /** Preset-Browser in der Kopfleiste: < Name >, Speichern, Fenstergroesse. */
 class PresetBar final : public juce::Component, private juce::Timer
 {
 public:
-    explicit PresetBar (StimmwerkProcessor&);
+    explicit PresetBar (VougeoderProcessor&);
     ~PresetBar() override;
 
     std::function<void (float)> onScaleChosen;
@@ -26,7 +26,7 @@ private:
     void saveAs();
     juce::Array<juce::File> userPresets() const;
 
-    StimmwerkProcessor& processor;
+    VougeoderProcessor& processor;
     juce::Rectangle<int> prevBox, nameBox, nextBox, saveBox, scaleBox;
     juce::String shownName;
     std::unique_ptr<juce::FileChooser> chooser;

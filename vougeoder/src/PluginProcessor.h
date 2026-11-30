@@ -10,16 +10,16 @@
 #include <functional>
 
 /**
-    Siggis Stimmwerk. Zwei Varianten aus einem Code:
+    Siggis Vougeoder. Zwei Varianten aus einem Code:
     - Instrument (fxVariant = false): Traeger per MIDI gespielt, Modulator kommt ueber den Sidechain.
     - Effekt (fxVariant = true): sitzt auf der Traeger-Spur (Haupteingang), Modulator ueber den Sidechain.
 */
-class StimmwerkProcessor final : public juce::AudioProcessor,
+class VougeoderProcessor final : public juce::AudioProcessor,
                                  private juce::AsyncUpdater
 {
 public:
-    explicit StimmwerkProcessor (bool fxVariant);
-    ~StimmwerkProcessor() override;
+    explicit VougeoderProcessor (bool fxVariant);
+    ~VougeoderProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override { prepared.store (false); }
@@ -30,7 +30,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return fx ? "Siggis Stimmwerk FX" : "Siggis Stimmwerk"; }
+    const juce::String getName() const override { return fx ? "Siggis Vougeoder FX" : "Siggis Vougeoder"; }
     bool acceptsMidi() const override { return ! fx; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -126,5 +126,5 @@ private:
     std::atomic<juce::uint32> lastProcessMs { 0 };
     std::atomic<bool> prepared { false };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StimmwerkProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VougeoderProcessor)
 };

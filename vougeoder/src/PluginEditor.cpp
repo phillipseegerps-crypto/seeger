@@ -16,7 +16,7 @@ juce::Rectangle<int> rel (juce::Rectangle<int> a, int dx, int dy, int w, int h) 
 } // namespace
 
 // ============================================================================ PanelContent
-PanelContent::PanelContent (StimmwerkProcessor& p) : presetBar (p), processor (p)
+PanelContent::PanelContent (VougeoderProcessor& p) : presetBar (p), processor (p)
 {
     using S = Knob::Style;
     setSize (theme::baseWidth, theme::baseHeight);
@@ -151,7 +151,7 @@ void PanelContent::updateIndicators()
 }
 
 // ============================================================================ Editor
-StimmwerkEditor::StimmwerkEditor (StimmwerkProcessor& p)
+VougeoderEditor::VougeoderEditor (VougeoderProcessor& p)
     : AudioProcessorEditor (p), processor (p), content (p)
 {
     addAndMakeVisible (content);
@@ -173,11 +173,11 @@ StimmwerkEditor::StimmwerkEditor (StimmwerkProcessor& p)
     startTimerHz (30);
 }
 
-StimmwerkEditor::~StimmwerkEditor() { stopTimer(); }
+VougeoderEditor::~VougeoderEditor() { stopTimer(); }
 
-void StimmwerkEditor::paint (juce::Graphics& g) { g.fillAll (theme::panelDark); }
+void VougeoderEditor::paint (juce::Graphics& g) { g.fillAll (theme::panelDark); }
 
-void StimmwerkEditor::resized()
+void VougeoderEditor::resized()
 {
     const float s = (float) getWidth() / (float) theme::baseWidth;
     content.setTransform (juce::AffineTransform::scale (s));
@@ -185,18 +185,18 @@ void StimmwerkEditor::resized()
     processor.setUiScale (s);
 }
 
-void StimmwerkEditor::timerCallback() { content.updateIndicators(); }
+void VougeoderEditor::timerCallback() { content.updateIndicators(); }
 
-juce::Image StimmwerkEditor::renderSnapshot (float scale)
+juce::Image VougeoderEditor::renderSnapshot (float scale)
 {
     content.updateIndicators();
     return content.createComponentSnapshot (content.getLocalBounds(), true, scale);
 }
 
 // ============================================================================ Plugin-Einstieg
-juce::AudioProcessorEditor* StimmwerkProcessor::createEditor()
+juce::AudioProcessorEditor* VougeoderProcessor::createEditor()
 {
-    return new StimmwerkEditor (*this);
+    return new VougeoderEditor (*this);
 }
 
 #ifndef SW_FX_VARIANT
@@ -205,5 +205,5 @@ juce::AudioProcessorEditor* StimmwerkProcessor::createEditor()
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new StimmwerkProcessor (SW_FX_VARIANT != 0);
+    return new VougeoderProcessor (SW_FX_VARIANT != 0);
 }
