@@ -83,7 +83,7 @@ Die MSVC-Runtime ist statisch gelinkt. Auf dem Zielrechner wird kein VC++-Redist
 
 | Ziel | Zweck |
 |---|---|
-| `SgTests` | 52 Catch2-Tests: Frequenzgenauigkeit, Aliasing, Ladder-Cutoff/Selbstoszillation, ADSR, Glide/Legato, Patchbay/Matrix, Sequencer/Arp/Host-Sync, Drive, Federhall, State/Presets/MIDI-Learn, NaN/Denormal-Fuzzing, CPU-Benchmark |
+| `SgTests` | 52 Catch2-Tests: Frequenzgenauigkeit, Aliasing, Ladder-Cutoff/Selbstoszillation, ADSR, Glide/Legato, Patchbay/Matrix, Sequencer/Arp/Host-Sync, Drive, Federhall, State/Presets/MIDI-Learn, NaN/Denormal-Fuzzing, CPU-Benchmark (prüft Kosten relativ zu 1×, da CI-Runner unterschiedlich schnell sind; Absolutwerte werden ausgegeben) |
 | `SgLoadTest <plugin.vst3> 16 10 128` | lädt die gebaute VST3 16× wie eine DAW, mit simuliertem Transport und je einem anderen Preset, misst die Last |
 | `SgRender panel.png [skalierung] [preset]` | rendert das Panel offscreen als PNG |
 | `SgRender --demo out.flac [bpm] [s]` | rendert alle Presets als Hörprobe |
@@ -95,7 +95,7 @@ Unter Linux lassen sich alle Tests auch headless bauen (`cmake -B build -G Ninja
 | Prüfung | Ergebnis |
 |---|---|
 | Unit-Tests Linux (GCC 13) | 52/52 grün (AddressSanitizer-Lauf auf früherem Stand mit 50 Tests grün) |
-| Unit-Tests Windows (MSVC, CI) | 52/52 grün; CPU Worst-Case pro Instanz: 2× 1,1 %, 4× 1,6 %, 4× + Audio-Rate-FM 2,1 % |
+| Unit-Tests Windows (MSVC, CI) | 52/52 grün; CPU Worst-Case pro Instanz: 2× 1,1 %, 4× 1,6 %, 4× + Audio-Rate-FM 2,1 % (auf einem langsameren Runner einmal 3,7 %, Faktor zu 1× unverändert ~2,3) |
 | pluginval 1.0.4, Strictness 10, Linux | SUCCESS, inkl. GUI-Tests, in- und out-of-process |
 | pluginval 1.0.4, Strictness 10, Windows-CI (MSVC) | SUCCESS inkl. GUI-Tests, Exit-Code 0 |
 | Lasttest 16 Instanzen, Windows-CI (MSVC) | bestanden |
