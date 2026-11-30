@@ -1,0 +1,59 @@
+name: Siggis Grandfather
+
+on:
+  push:
+    paths: ["siggis-grandfather/**", ".github/workflows/siggis-grandfather.yml"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: siggis-grandfather
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure (MSVC, x64, neueste VS-Version)
+        run: cmake -B build -A x64
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel
+
+      # Plugin sofort bereitstellen (zum Testen in Ableton), unabhaengig von den Folgeschritten
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SiggisGrandfather-Windows-x64
+          path: |
+            siggis-grandfather/build/SiggisGrandfather_artefacts/Release/VST3/
+            siggis-grandfather/build/SiggisGrandfather_artefacts/Release/Standalone/*.exe
+
+      - name: Unit-Tests
+        run: ./build/SgTests_artefacts/Release/SgTests.exe
+
+      - name: Lasttest (16 Instanzen, 48 kHz / 128 Samples)
+        run: ./build/SgLoadTest_artefacts/Release/SgLoadTest.exe "build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3" 16 10 128
+
+      - name: pluginval herunterladen
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pv
+
+      # pluginval ist unter Windows eine GUI-Anwendung: PowerShell wartet nicht von selbst und
+      # $LASTEXITCODE bleibt leer. Deshalb Start-Process -Wait und den echten Exit-Code pruefen.
+      - name: pluginval (strictness 10, inkl. GUI-Tests)
+        shell: pwsh
+        run: |
+          $pvArgs = @('--strictness-level', '10', '--verbose', '--output-dir', 'pv-log',
+                    '"build/SiggisGrandfather_artefacts/Release/VST3/Siggis Grandfather.vst3"')
+          $p = Start-Process -FilePath ./pv/pluginval.exe -ArgumentList $pvArgs -Wait -PassThru -NoNewWindow
+          "pluginval Exit-Code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: pluginval-Logs hochladen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pluginval-log
+          path: siggis-grandfather/pv-log/
