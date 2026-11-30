@@ -20,7 +20,7 @@ struct FactoryPreset
 {
     juce::String name;
     juce::String category;
-    std::vector<std::pair<const char*, float>> values; // nur Abweichungen vom Default
+    std::vector<std::pair<juce::String, float>> values; // nur Abweichungen vom Default
     std::vector<Cable> cables = {};
 };
 

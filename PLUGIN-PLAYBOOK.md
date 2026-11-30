@@ -60,4 +60,7 @@ Ableton-Praxistest macht Phillip. Danach Checkliste im README abhaken.
 - **CPU-Tests nicht absolut** gegen ein festes %-Limit prüfen, weil CI-Runner bis ~1,7× langsamer sind. Faktor gegen eine Basis prüfen, absolut nur grob.
 - **Presetwechsel klickfrei:** ausblenden (Audio-Thread), anwenden (Message-Thread per `AsyncUpdater`), einblenden. Filterzustände dabei **nicht** löschen, sonst entsteht ein HF-Einschwinger.
 - **Testpuffer** müssen ein Vielfaches der Blockgröße sein, sonst meldet ASan einen Überlauf im Test selbst.
+- **Vocoder-/Filterbank-Bänder:** Benachbarte 4-Pol-Bandpässe liegen am Übergang ~180° auseinander. Ohne abwechselnde Polarität fehlen bis zu 20 dB zwischen den Bändern.
+- **Sidechain in Ableton:** Ein Plugin bekommt genau einen Sidechain. Braucht man zwei externe Signale (Vocoder: Modulator + Träger), eine zweite Variante als Effekt bauen (Haupteingang + Sidechain), aus demselben Code per Compile-Flag.
+- **Pegel jedes Presets messen** (versteckter Test `[.loudness]`), bevor man es ausliefert. Gepatchte Modulationsquellen können sonst um 20 dB danebenliegen.
 - **Parameterbereiche** in Presets per Test gegen die Range prüfen, sonst fällt ein Wert wie HPF 3500 Hz bei Max 2000 Hz still auf.

@@ -33,6 +33,12 @@ jobs:
       - name: Unit-Tests
         run: ./build/SwTests_artefacts/Release/SwTests.exe
 
+      - name: Lasttest (16 Instanzen je Variante, 48 kHz / 128 Samples)
+        run: |
+          ./build/SwLoadTest_artefacts/Release/SwLoadTest.exe "build/SiggisStimmwerk_artefacts/Release/VST3/Siggis Stimmwerk.vst3" 16 10 128
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./build/SwLoadTest_artefacts/Release/SwLoadTest.exe "build/SiggisStimmwerkFX_artefacts/Release/VST3/Siggis Stimmwerk FX.vst3" 16 10 128
+
       - name: pluginval herunterladen
         shell: pwsh
         run: |

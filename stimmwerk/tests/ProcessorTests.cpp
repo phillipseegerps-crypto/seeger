@@ -190,3 +190,88 @@ TEST_CASE ("State: Roundtrip inkl. Bool/Choice und Presetname", "[state]")
     CHECK (b.apvts.getRawParameterValue (pid::band (3))->load() == Approx (0.2f).margin (1e-4));
     CHECK (plain (pid::car_mono) == Approx (1.0f));
 }
+
+TEST_CASE ("Presets: Anzahl, Namen eindeutig, Werte im Bereich, Kategorien", "[presets]")
+{
+    runtime();
+    StimmwerkProcessor proc (false);
+    const auto& all = swpresets::factoryPresets();
+    CHECK (all.size() == 64);
+    CHECK (all[0].name == "Init");
+    std::set<juce::String> names, categories;
+    for (const auto& pr : all)
+    {
+        CHECK (names.insert (pr.name).second);
+        categories.insert (pr.category);
+        for (const auto& [id, value] : pr.values)
+        {
+            auto* prm = proc.apvts.getParameter (id);
+            INFO (pr.name << ": " << id);
+            REQUIRE (prm != nullptr);
+            CHECK (value >= prm->getNormalisableRange().start);
+            CHECK (value <= prm->getNormalisableRange().end);
+        }
+        for (const auto& c : pr.cables)
+        {
+            CHECK (int (c.dst) >= 0);
+            CHECK (int (c.dst) < sw::numDst);
+            CHECK (int (c.src) < sw::numSrc);
+        }
+    }
+    for (const char* c : { "Robot", "Choir", "Drums", "Filterbank", "FX", "Techno" })
+        CHECK (categories.count (c) == 1);
+}
+
+TEST_CASE ("Presets: alle klingen (Stimme + Note), keine NaN, Pegel im Rahmen", "[presets][processor]")
+{
+    runtime();
+    const auto voice = noise (0.25f, 96000, 21);
+    for (int i = 1; i < (int) swpresets::factoryPresets().size(); ++i)
+    {
+        Rig rig (false);
+        rig.proc.setCurrentProgram (i);
+        const auto out = rig.run (voice, {}, 96000, 48);
+        INFO ("Preset " << rig.proc.getProgramName (i));
+        CHECK (swtest::allFiniteNoDenormals (out));
+        float peak = 0.0f;
+        for (float v : out) peak = std::max (peak, std::abs (v));
+        CHECK (peak < 1.5f);
+        CHECK (peak > 0.02f);
+    }
+}
+
+TEST_CASE ("Messung: Pegel aller Presets (nur manuell)", "[.loudness]")
+{
+    runtime();
+    const auto voice = noise (0.25f, 96000, 21);
+    for (int i = 1; i < (int) swpresets::factoryPresets().size(); ++i)
+    {
+        Rig rig (false);
+        rig.proc.setCurrentProgram (i);
+        const auto out = rig.run (voice, {}, 96000, 48);
+        float peak = 0.0f;
+        for (float v : out) peak = std::max (peak, std::abs (v));
+        std::printf ("%-11s %-18s RMS %6.1f dB  Peak %6.1f dB\n", swpresets::factoryPresets()[(size_t) i].category.toRawUTF8(),
+                     rig.proc.getProgramName (i).toRawUTF8(), swtest::toDb (swtest::rms (out, 48000)), swtest::toDb (peak));
+    }
+}
+
+TEST_CASE ("Presets: GUI-Wechsel blendet klickfrei um", "[presets][click]")
+{
+    runtime();
+    Rig rig (false);
+    rig.proc.setCurrentProgram (1);
+    const auto voice = noise (0.25f, 48000, 4);
+    rig.run (voice, {}, 24064, 48);
+    rig.proc.requestFactoryPreset (2);
+    CHECK (rig.proc.getPresetName() == swpresets::factoryPresets()[1].name); // erst nach der Blende
+    int blocks = 0;
+    while (rig.proc.getPresetName() != swpresets::factoryPresets()[2].name && blocks < 20)
+    {
+        rig.run (voice, {}, 256);
+        rig.proc.dispatchPendingPresetChange();
+        ++blocks;
+    }
+    CHECK (rig.proc.getPresetName() == swpresets::factoryPresets()[2].name);
+    CHECK (blocks <= 3);
+}

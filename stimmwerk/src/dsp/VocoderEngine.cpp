@@ -9,6 +9,9 @@ float dbToGain (float db) noexcept { return db <= -80.0f ? 0.0f : std::pow (10.0
 // Kalibrierung: Vocoder-Ausgang etwa so laut wie der Modulator (Rauschen auf Rauschen).
 // Gemessen per Test "Pegel kalibriert": Bedarf waechst mit Bandzahl^0.64; schmalere Baender
 // (hoehere Resonanz) verlieren Energie in Analyse und Synthese, also etwa proportional zum Q-Faktor.
+// Filterbank-Modus: offene Baender auf Traegerpegel gebracht (gemessen an den Presets, ~ +8 dB)
+constexpr float filterbankMakeup = 2.5f;
+
 float vocoderMakeup (int bands, float resonance) noexcept
 {
     // Unter 1 ueberlappen die breiten Baender, der Energieverlust bleibt klein (gemessen ~res^0.1)
@@ -152,7 +155,11 @@ void VocoderEngine::updateControls() noexcept
         const int src = patch != nullptr ? patch->sourceFor (Dst (k)) : -1;
         if (src >= 0)
         {
-            bank.setBandOverride (i, vcaValue (src) * level);
+            // Huellkurven-Quellen haben Vocoder-Pegel (Ausgleich ueber makeupGain); LFO/Pegel sind 0..1
+            // und sollen einen VCA so laut oeffnen wie im Filterbank-Modus -> Ausgleich herausrechnen.
+            const bool envSource = src <= int (Src::Env10);
+            const float scale = (envSource || params.mode == 1) ? 1.0f : filterbankMakeup / std::max (makeupGain, 1.0e-3f);
+            bank.setBandOverride (i, vcaValue (src) * level * scale);
             bank.setBandGain (i, 1.0f);
         }
         else if (params.mode == 1)
@@ -196,7 +203,7 @@ void VocoderEngine::render (const float* modIn, const float* carrierIn, float* o
 
         float l, r;
         bank.process (filterbank ? 0.0f : mod, car, l, r);
-        const float makeup = filterbank ? 1.0f : makeupGain;
+        const float makeup = filterbank ? filterbankMakeup : makeupGain;
         l *= makeup;
         r *= makeup;
 

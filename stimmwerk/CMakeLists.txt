@@ -89,6 +89,13 @@ if(SW_BUILD_TESTS)
         JucePlugin_Name="Siggis Stimmwerk" JucePlugin_VersionString="${PROJECT_VERSION}")
     target_link_libraries(SwRender PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 
+    # Lasttest-Host: laedt die gebaute VST3 mehrfach wie eine DAW
+    juce_add_console_app(SwLoadTest PRODUCT_NAME "SwLoadTest")
+    target_sources(SwLoadTest PRIVATE tools/LoadTest.cpp)
+    target_compile_definitions(SwLoadTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
+        JUCE_PLUGINHOST_VST3=1)
+    target_link_libraries(SwLoadTest PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+
     enable_testing()
     add_test(NAME SwTests COMMAND SwTests)
 endif()
