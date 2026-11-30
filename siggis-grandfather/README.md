@@ -101,7 +101,7 @@ Unter Linux lassen sich alle Tests auch headless bauen (`cmake -B build -G Ninja
 | Lasttest 16 Instanzen, Windows-CI (MSVC) | bestanden |
 | CPU pro Instanz, 48 kHz / 128 Samples, ein Kern (Linux-Container) | 1× 0,9 % · 2× 1,1 % · 4× 1,6 % · 4× + Audio-Rate-FM 2,0 % |
 | Lasttest 16 Instanzen (Linux) | 1,5 % pro Instanz, 99,9-%-Blockzeit 1,6 ms von 2,67 ms Budget, alle Instanzen klingen |
-| Ableton Live | **nicht von mir getestet** (keine Windows-/Ableton-Umgebung). Checkliste unten |
+| Ableton Live | vom Nutzer im Studio getestet (29.11.2026), keine Probleme gemeldet. Checkliste unten für künftige Builds |
 
 ### Ableton-Checkliste (manuell)
 
@@ -114,7 +114,7 @@ Unter Linux lassen sich alle Tests auch headless bauen (`cmake -B build -G Ninja
 
 ## Bekannte Einschränkungen
 
-- **Ableton** ist nicht von mir getestet, siehe Checkliste.
+- **Ableton:** Praxistest durch den Nutzer im Studio (29.11.2026). Kein automatisierter Ableton-Test in der CI; bei neuen Builds die Checkliste erneut durchgehen.
 - **Monophon** by design. Kein MPE, kein Poly-Modus.
 - **MIDI-Learn** gibt es für alle Regler, nicht für Kabel. Ein CC steuert genau einen Parameter.
 - Der **Sequencer** spielt nur bei gehaltener Taste, bewusst so: Das Pattern wird von der Taste transponiert.
