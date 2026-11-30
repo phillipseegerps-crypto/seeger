@@ -47,6 +47,19 @@ int main (int argc, char** argv)
     std::printf ("Plugin: %s (%s), %d Instanzen, %.0f s, %d Samples @ %.0f Hz\n",
                  types[0]->name.toRawUTF8(), types[0]->pluginFormatName.toRawUTF8(), instances, seconds, block, sr);
 
+    // Buslayout so ausgeben, wie ein Host es sieht (Sidechain muss als eigener Eingang erscheinen)
+    {
+        juce::String error;
+        if (auto probe = fm.createPluginInstance (*types[0], sr, block, error))
+        {
+            for (bool in : { true, false })
+                for (int b = 0; b < probe->getBusCount (in); ++b)
+                    if (auto* bus = probe->getBus (in, b))
+                        std::printf ("  Bus %s %d: %-10s %d Kanaele, %s\n", in ? "IN " : "OUT", b, bus->getName().toRawUTF8(),
+                                     bus->getNumberOfChannels(), bus->isEnabled() ? "aktiv" : "aus");
+        }
+    }
+
     HostTransport transport;
     std::vector<std::unique_ptr<juce::AudioPluginInstance>> plugins;
     for (int i = 0; i < instances; ++i)
