@@ -83,7 +83,7 @@ Die MSVC-Runtime ist statisch gelinkt. Auf dem Zielrechner wird kein VC++-Redist
 
 | Ziel | Zweck |
 |---|---|
-| `SgTests` | 50 Catch2-Tests: Frequenzgenauigkeit, Aliasing, Ladder-Cutoff/Selbstoszillation, ADSR, Glide/Legato, Patchbay/Matrix, Sequencer/Arp/Host-Sync, Drive, Federhall, State/Presets/MIDI-Learn, NaN/Denormal-Fuzzing, CPU-Benchmark |
+| `SgTests` | 52 Catch2-Tests: Frequenzgenauigkeit, Aliasing, Ladder-Cutoff/Selbstoszillation, ADSR, Glide/Legato, Patchbay/Matrix, Sequencer/Arp/Host-Sync, Drive, Federhall, State/Presets/MIDI-Learn, NaN/Denormal-Fuzzing, CPU-Benchmark |
 | `SgLoadTest <plugin.vst3> 16 10 128` | lädt die gebaute VST3 16× wie eine DAW, mit simuliertem Transport und je einem anderen Preset, misst die Last |
 | `SgRender panel.png [skalierung] [preset]` | rendert das Panel offscreen als PNG |
 | `SgRender --demo out.flac [bpm] [s]` | rendert alle Presets als Hörprobe |
@@ -94,12 +94,12 @@ Unter Linux lassen sich alle Tests auch headless bauen (`cmake -B build -G Ninja
 
 | Prüfung | Ergebnis |
 |---|---|
-| Unit-Tests Linux (GCC 13) | 50/50 grün, zusätzlich komplett unter AddressSanitizer grün |
+| Unit-Tests Linux (GCC 13) | 52/52 grün (AddressSanitizer-Lauf auf früherem Stand mit 50 Tests grün) |
 | Unit-Tests Windows (MSVC, CI) | 52/52 grün; CPU Worst-Case pro Instanz: 2× 1,1 %, 4× 1,6 %, 4× + Audio-Rate-FM 2,1 % |
 | pluginval 1.0.4, Strictness 10, Linux | SUCCESS, inkl. GUI-Tests, in- und out-of-process |
 | pluginval 1.0.4, Strictness 10, Windows-CI (MSVC) | SUCCESS inkl. GUI-Tests, Exit-Code 0 |
 | Lasttest 16 Instanzen, Windows-CI (MSVC) | bestanden |
-| CPU pro Instanz, 48 kHz / 128 Samples, ein Kern (Linux-Container) | 1× 1,0 % · 2× 1,2 % · 4× 1,6 % · 4× + Audio-Rate-FM 2,2 % |
+| CPU pro Instanz, 48 kHz / 128 Samples, ein Kern (Linux-Container) | 1× 0,9 % · 2× 1,1 % · 4× 1,6 % · 4× + Audio-Rate-FM 2,0 % |
 | Lasttest 16 Instanzen (Linux) | 1,5 % pro Instanz, 99,9-%-Blockzeit 1,6 ms von 2,67 ms Budget, alle Instanzen klingen |
 | Ableton Live | **nicht von mir getestet** (keine Windows-/Ableton-Umgebung). Checkliste unten |
 
