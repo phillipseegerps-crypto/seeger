@@ -1,0 +1,65 @@
+name: Vougeoder
+
+on:
+  push:
+    paths: ["vougeoder/**", ".github/workflows/vougeoder.yml"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: vougeoder
+    steps:
+      - uses: actions/checkout@v7
+
+      # Kein -G: windows-latest hat kein VS2022, cmake nimmt die neueste VS-Version
+      - name: Configure (MSVC, x64)
+        run: cmake -B build -A x64
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel
+
+      # Plugins sofort bereitstellen (zum Testen in Ableton), unabhaengig von den Folgeschritten
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Vougeoder-Windows-x64
+          path: |
+            vougeoder/build/Vougeoder_artefacts/Release/VST3/
+            vougeoder/build/VougeoderFX_artefacts/Release/VST3/
+            vougeoder/build/Vougeoder_artefacts/Release/Standalone/*.exe
+
+      - name: Unit-Tests
+        run: ./build/SwTests_artefacts/Release/SwTests.exe
+
+      - name: Lasttest (16 Instanzen je Variante, 48 kHz / 128 Samples)
+        run: |
+          ./build/SwLoadTest_artefacts/Release/SwLoadTest.exe "build/Vougeoder_artefacts/Release/VST3/Vougeoder.vst3" 16 10 128
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./build/SwLoadTest_artefacts/Release/SwLoadTest.exe "build/VougeoderFX_artefacts/Release/VST3/Vougeoder FX.vst3" 16 10 128
+
+      - name: pluginval herunterladen
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pv
+
+      # pluginval ist unter Windows eine GUI-Anwendung: Start-Process -Wait und echten Exit-Code pruefen.
+      - name: pluginval (strictness 10, beide Varianten)
+        shell: pwsh
+        run: |
+          foreach ($plug in @('build/Vougeoder_artefacts/Release/VST3/Vougeoder.vst3',
+                              'build/VougeoderFX_artefacts/Release/VST3/Vougeoder FX.vst3')) {
+            $pvArgs = @('--strictness-level', '10', '--verbose', '--output-dir', 'pv-log', "`"$plug`"")
+            $p = Start-Process -FilePath ./pv/pluginval.exe -ArgumentList $pvArgs -Wait -PassThru -NoNewWindow
+            "pluginval $plug Exit-Code: $($p.ExitCode)"
+            if ($p.ExitCode -ne 0) { exit 1 }
+          }
+
+      - name: pluginval-Logs hochladen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vougeoder-pluginval-log
+          path: vougeoder/pv-log/
