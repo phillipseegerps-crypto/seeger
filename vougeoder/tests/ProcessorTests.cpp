@@ -90,7 +90,7 @@ TEST_CASE ("Parameter: eindeutige IDs, alle automatisierbar", "[params]")
         CHECK (r->isAutomatable());
         CHECK (ids.insert (r->getParameterID()).second);
     }
-    CHECK (ids.size() == 37 + pid::numBandControls);
+    CHECK (ids.size() == 38 + pid::numBandControls);
 }
 
 TEST_CASE ("Busse: Instrument und Effekt mit Sidechain, Stereo/Mono", "[processor]")
@@ -115,6 +115,7 @@ TEST_CASE ("Instrument: Sidechain formt den per MIDI gespielten Traeger", "[proc
 {
     runtime();
     Rig rig (false);
+    rig.set (pid::mod_source, 1.0f); // nur Sidechain: kein Vorschau-Pfad
     const auto voice = noise (0.3f, 48000, 5);
     const std::vector<float> none;
 
@@ -122,12 +123,14 @@ TEST_CASE ("Instrument: Sidechain formt den per MIDI gespielten Traeger", "[proc
     CHECK (swtest::rms (silentNoNote, 12000) < 1.0e-4f); // ohne Note kein Traeger und kein Zischpfad
 
     Rig rig2 (false);
+    rig2.set (pid::mod_source, 1.0f);
     rig2.set (pid::sibilance, 0.0f);
     const auto played = rig2.run (voice, none, 48000, 48);
     CHECK (swtest::rms (played, 24000) > 0.02f);
     CHECK (swtest::allFiniteNoDenormals (played));
 
     Rig rig3 (false);
+    rig3.set (pid::mod_source, 1.0f);
     rig3.set (pid::sibilance, 0.0f);
     const auto noVoice = rig3.run (none, none, 48000, 48);
     CHECK (swtest::rms (noVoice, 24000) < 1.0e-4f); // Note ohne Stimme: Vocoder bleibt still
@@ -147,6 +150,7 @@ TEST_CASE ("Effekt: Spur ist der Traeger, Sidechain der Modulator", "[processor]
 {
     runtime();
     Rig rig (true);
+    rig.set (pid::mod_source, 1.0f);
     rig.set (pid::sibilance, 0.0f);
     rig.set (pid::drone, 0.0f);
     const auto car = noise (0.3f, 48000, 3), mod = noise (0.3f, 48000, 4);
@@ -156,6 +160,7 @@ TEST_CASE ("Effekt: Spur ist der Traeger, Sidechain der Modulator", "[processor]
     CHECK (ratio == Approx (-6.0f).margin (4.0f));
 
     Rig quiet (true);
+    quiet.set (pid::mod_source, 1.0f);
     quiet.set (pid::sibilance, 0.0f);
     quiet.set (pid::drone, 0.0f);
     const auto noMod = quiet.run ({}, car, 48000);
@@ -222,7 +227,26 @@ TEST_CASE ("Presets: Anzahl, Namen eindeutig, Werte im Bereich, Kategorien", "[p
         CHECK (categories.count (c) == 1);
 }
 
-TEST_CASE ("Presets: alle klingen (Stimme + Note), keine NaN, Pegel im Rahmen", "[presets][processor]")
+TEST_CASE ("Presets: alle klingen sofort, ohne Sidechain, MIDI oder Spur-Audio (beide Varianten)", "[presets][processor]")
+{
+    runtime();
+    for (bool fx : { false, true })
+        for (int i = 0; i < (int) swpresets::factoryPresets().size(); ++i)
+        {
+            Rig rig (fx);
+            rig.proc.setCurrentProgram (i);
+            const auto out = rig.run ({}, {}, 96000); // nichts angeschlossen, nichts gespielt
+            INFO ((fx ? "FX " : "Instrument ") << rig.proc.getProgramName (i));
+            CHECK (swtest::allFiniteNoDenormals (out));
+            float peak = 0.0f;
+            for (float v : out) peak = std::max (peak, std::abs (v));
+            CHECK (peak < 1.5f);
+            CHECK (peak > 0.02f);
+            CHECK (rig.proc.uiInternalVoice.load());
+        }
+}
+
+TEST_CASE ("Presets: alle klingen mit Stimme + Note, keine NaN, Pegel im Rahmen", "[presets][processor]")
 {
     runtime();
     const auto voice = noise (0.25f, 96000, 21);
@@ -274,4 +298,61 @@ TEST_CASE ("Presets: GUI-Wechsel blendet klickfrei um", "[presets][click]")
     }
     CHECK (rig.proc.getPresetName() == swpresets::factoryPresets()[2].name);
     CHECK (blocks <= 3);
+}
+
+TEST_CASE ("Vorschau-Pfad: tritt zur Seite, sobald echtes Signal kommt", "[processor][preview]")
+{
+    runtime();
+    // Instrument: nichts angeschlossen -> interne Stimme + Drone
+    Rig rig (false);
+    rig.run ({}, {}, 4096);
+    CHECK (rig.proc.uiInternalVoice.load());
+    CHECK (rig.proc.uiAutoCarrier.load());
+
+    // Sidechain-Signal kommt an -> interne Stimme aus, Drone bleibt bis zur ersten Note
+    rig.run (noise (0.2f, 4096, 3), {}, 4096);
+    CHECK_FALSE (rig.proc.uiInternalVoice.load());
+    CHECK (rig.proc.uiAutoCarrier.load());
+
+    // Erste Note -> Drone aus; danach bleibt es dabei, auch wenn der Sidechain wieder schweigt
+    rig.run (noise (0.2f, 4096, 4), {}, 4096, 48);
+    CHECK_FALSE (rig.proc.uiAutoCarrier.load());
+    rig.run ({}, {}, 4096);
+    CHECK_FALSE (rig.proc.uiInternalVoice.load());
+
+    // Mit Sidechain-Modus ohne Eingang: still (kein Vorschau-Pfad)
+    Rig strict (false);
+    strict.set (pid::mod_source, 1.0f);
+    strict.set (pid::sibilance, 0.0f);
+    const auto out = strict.run ({}, {}, 48000);
+    CHECK (swtest::rms (out, 24000) < 1.0e-4f);
+
+    // FX: leere Spur -> interner Traeger; Ton auf der Spur -> Spur wird Traeger
+    Rig fxRig (true);
+    fxRig.run ({}, {}, 4096);
+    CHECK (fxRig.proc.uiAutoCarrier.load());
+    fxRig.run ({}, noise (0.2f, 4096, 5), 4096);
+    CHECK_FALSE (fxRig.proc.uiAutoCarrier.load());
+
+    // Intern-Modus: Stimme bleibt auch mit Sidechain-Signal
+    Rig internal (false);
+    internal.set (pid::mod_source, 2.0f);
+    internal.run (noise (0.2f, 4096, 6), {}, 4096);
+    CHECK (internal.proc.uiInternalVoice.load());
+}
+
+TEST_CASE ("Messung: Pegel aller Presets im Vorschau-Pfad (nur manuell)", "[.preview]")
+{
+    runtime();
+    for (bool fx : { false, true })
+        for (int i = 0; i < (int) swpresets::factoryPresets().size(); ++i)
+        {
+            Rig rig (fx);
+            rig.proc.setCurrentProgram (i);
+            const auto out = rig.run ({}, {}, 144000);
+            float peak = 0.0f;
+            for (float v : out) peak = std::max (peak, std::abs (v));
+            std::printf ("%s %-18s RMS %6.1f dB  Peak %6.1f dB\n", fx ? "FX " : "INS", rig.proc.getProgramName (i).toRawUTF8(),
+                         swtest::toDb (swtest::rms (out, 96000)), swtest::toDb (peak));
+        }
 }

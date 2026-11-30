@@ -11,7 +11,7 @@ SW_ID (spread) SW_ID (sibilance) SW_ID (mod_gain) SW_ID (gate)
 SW_ID (car_source) SW_ID (car_wave) SW_ID (car_pw) SW_ID (car_oct) SW_ID (car_detune) SW_ID (car_bmix) SW_ID (car_noise)
 SW_ID (car_mono) SW_ID (car_glide) SW_ID (car_attack) SW_ID (car_decay) SW_ID (car_sustain) SW_ID (car_release)
 SW_ID (drone) SW_ID (drone_note)
-SW_ID (mod_direct) SW_ID (car_direct)
+SW_ID (mod_direct) SW_ID (car_direct) SW_ID (mod_source)
 SW_ID (lfo_wave) SW_ID (lfo_rate) SW_ID (lfo_sync) SW_ID (lfo_div) SW_ID (lfo_shift) SW_ID (sweep) SW_ID (sweep_width)
 SW_ID (drive) SW_ID (volume)
 #undef SW_ID
@@ -26,6 +26,7 @@ inline const juce::StringArray modeNames { "Vocoder", "Filterbank" };
 inline const juce::StringArray bandNames { "10", "16", "20" };
 inline constexpr int bandCounts[] { 10, 16, 20 };
 inline const juce::StringArray sourceNames { "Intern", "Extern" };
+inline const juce::StringArray modSourceNames { "Auto", "Sidechain", "Intern" };
 inline const juce::StringArray carWaveNames { "Saw", "Pulse", "Saw+Pulse" };
 inline const juce::StringArray lfoWaveNames { "Triangle", "Square", "Saw", "Ramp", "S&H" };
 inline const juce::StringArray lfoDivNames { "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32",
@@ -83,6 +84,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout (bool fx
     add (new F ({ pid::sibilance, v }, "Sibilance", NormalisableRange<float> (0.0f, 1.0f), 0.3f, pct));
     add (new F ({ pid::mod_gain, v }, "Mod Gain", NormalisableRange<float> (-24.0f, 24.0f), 0.0f, db));
     add (new F ({ pid::gate, v }, "Mod Gate", NormalisableRange<float> (-80.0f, -20.0f), -60.0f, db));
+    // Auto: interne Sprechstimme/Drone, bis echtes Signal (Sidechain, MIDI, Spur) ankommt
+    add (new C ({ pid::mod_source, v }, "Mod Source", modSourceNames, 0));
 
     // Traeger
     add (new C ({ pid::car_source, v }, "Carrier Source", sourceNames, fxVariant ? 1 : 0));

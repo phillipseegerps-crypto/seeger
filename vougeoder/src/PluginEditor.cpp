@@ -26,11 +26,16 @@ PanelContent::PanelContent (VougeoderProcessor& p) : presetBar (p), processor (p
     // ---------------- Modulator (Eingang, z. B. Gesang ueber den Sidechain)
     knob (pid::mod_gain, "INPUT", S::Bakelite, big, at (modulator, 70, 86)).setBipolar (true);
     knob (pid::gate, "GATE", S::Bakelite, big, at (modulator, 180, 86));
-    knob (pid::sibilance, "SIBILANCE", S::Bakelite, medium, at (modulator, 70, 206));
-    knob (pid::mod_direct, "DIRECT", S::Bakelite, medium, at (modulator, 180, 206));
-    background.addEngraving (rel (modulator, 70, 292, 70, 12), "SIGNAL");
-    modLed.setBounds (rel (modulator, 146, 288, 20, 20));
+    knob (pid::sibilance, "SIBILANCE", S::Bakelite, medium, at (modulator, 70, 192));
+    knob (pid::mod_direct, "DIRECT", S::Bakelite, medium, at (modulator, 180, 192));
+    // Quelle: AUTO = interne Sprechstimme/Drone, bis echtes Signal kommt
+    lever (pid::mod_source, "SOURCE", { "AUTO", "SIDECHAIN", "INTERNAL" }, rel (modulator, 12, 256, 118, 80));
+    background.addEngraving (rel (modulator, 140, 270, 62, 12), "SIGNAL");
+    modLed.setBounds (rel (modulator, 206, 266, 20, 20));
     addAndMakeVisible (modLed);
+    background.addEngraving (rel (modulator, 140, 302, 62, 12), "VOICE");
+    voiceLed.setBounds (rel (modulator, 206, 298, 20, 20));
+    addAndMakeVisible (voiceLed);
 
     // ---------------- Modulation (LFO, Sweep)
     lever (pid::lfo_wave, "WAVE", { "TRI", "SQUARE", "SAW", "RAMP", "S&H" }, rel (lfo, 12, 24, 96, 120));
@@ -133,6 +138,7 @@ void PanelContent::updateIndicators()
     modLed.setLevel (std::sqrt (juce::jlimit (0.0f, 1.0f, processor.uiModLevel.load() * 3.0f)));
     lfoLed.setLevel (0.5f + 0.5f * processor.uiLfo.load());
     carrierLed.setLevel (processor.uiCarrierActive.load() ? 1.0f : 0.0f);
+    voiceLed.setLevel (processor.uiInternalVoice.load() ? 1.0f : 0.0f);
 
     patchbay->refreshIfChanged();
 

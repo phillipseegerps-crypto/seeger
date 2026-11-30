@@ -29,7 +29,7 @@ private:
     VougeoderProcessor& processor;
     std::vector<std::unique_ptr<ParamControl>> controls;
     std::array<Fader*, pid::numBandControls> faders {};
-    Led modLed, lfoLed, carrierLed;
+    Led modLed, lfoLed, carrierLed, voiceLed;
     std::unique_ptr<Patchbay> patchbay;
     int lastLearnTarget = -2;
 };

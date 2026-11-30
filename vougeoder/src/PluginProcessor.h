@@ -2,6 +2,7 @@
 
 #include "Parameters.h"
 #include "dsp/Patch.h"
+#include "dsp/TalkGenerator.h"
 #include "dsp/VocoderEngine.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -79,6 +80,8 @@ public:
     std::atomic<int> uiBandCount { 10 };
     std::atomic<float> uiModLevel { 0.0f }, uiLfo { 0.0f };
     std::atomic<bool> uiCarrierActive { false };
+    /** Vorschau-Pfad aktiv: interne Sprechstimme bzw. automatischer Drone-Traeger. */
+    std::atomic<bool> uiInternalVoice { false }, uiAutoCarrier { false };
 
     float getUiScale() const { return (float) apvts.state.getProperty ("uiScale", 1.0f); }
     void setUiScale (float s) { apvts.state.setProperty ("uiScale", juce::jlimit (1.0f, 2.0f, s), nullptr); }
@@ -102,7 +105,15 @@ private:
     int currentProgram = 0;
     int droneNotePlaying = -1;
 
-    std::vector<float> modScratch, carScratch;
+    std::vector<float> modScratch, carScratch, talkScratch;
+
+    // Vorschau-Pfad: bis echtes Signal ankommt, klingt jedes Preset mit interner Stimme bzw. Drone.
+    // Einmal erkannt, bleibt die Instanz beim echten Signal (Latch, nur Audio-Thread).
+    sw::TalkGenerator talk;
+    bool sidechainSeen = false, midiSeen = false, trackAudioSeen = false, forceInternalCarrier = false;
+    // Pegelangleich nur im Vorschau-Pfad (jedes Preset gleich laut), gleitet zurueck auf 1 bei echtem Signal
+    float previewRms = 0.0f, previewGain = 1.0f, previewRmsCoef = 0.001f, previewGainCoef = 0.0005f;
+    void processOutputStage (float* l, float* r, int n, bool preview) noexcept;
 
     // MIDI-Learn: CC -> Parameterindex (-1 = frei)
     std::array<std::atomic<int>, 128> ccMap;
@@ -114,7 +125,8 @@ private:
         std::atomic<float> *mode {}, *bands {}, *res {}, *shift {}, *att {}, *rel {}, *hold {}, *spread {}, *sib {},
             *modGain {}, *gate {}, *src {}, *wave {}, *pw {}, *oct {}, *detune {}, *bmix {}, *noise {}, *mono {},
             *glide {}, *cA {}, *cD {}, *cS {}, *cR {}, *drone {}, *droneNote {}, *modDirect {}, *carDirect {},
-            *lfoWave {}, *lfoRate {}, *lfoSync {}, *lfoDiv {}, *lfoShift {}, *sweep {}, *sweepWidth {}, *drive {}, *volume {};
+            *lfoWave {}, *lfoRate {}, *lfoSync {}, *lfoDiv {}, *lfoShift {}, *sweep {}, *sweepWidth {}, *drive {}, *volume {},
+            *modSource {};
         std::array<std::atomic<float>*, pid::numBandControls> band {};
     } p;
 

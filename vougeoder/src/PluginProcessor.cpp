@@ -41,6 +41,7 @@ VougeoderProcessor::VougeoderProcessor (bool fxVariant)
     p.lfoWave = get (lfo_wave); p.lfoRate = get (lfo_rate); p.lfoSync = get (lfo_sync); p.lfoDiv = get (lfo_div);
     p.lfoShift = get (lfo_shift); p.sweep = get (sweep); p.sweepWidth = get (sweep_width); p.drive = get (drive);
     p.volume = get (volume);
+    p.modSource = get (mod_source);
     for (int i = 0; i < numBandControls; ++i)
         p.band[(size_t) i] = get (band (i));
     for (auto& e : uiBandEnv) e.store (0.0f);
@@ -60,6 +61,10 @@ void VougeoderProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     const auto n = (size_t) juce::jmax (samplesPerBlock, 8192); // Reserve, falls der Host groessere Bloecke schickt
     modScratch.assign (n, 0.0f);
     carScratch.assign (n, 0.0f);
+    talkScratch.assign (n, 0.0f);
+    talk.prepare (sampleRate);
+    previewRmsCoef = float (1.0 - std::exp (-1.0 / (0.4 * sampleRate)));   // RMS ueber ~400 ms
+    previewGainCoef = float (1.0 - std::exp (-1.0 / (0.15 * sampleRate))); // Verstaerkung gleitet ~150 ms
     engine.prepare (sampleRate, samplesPerBlock);
     updateEngineParams();
     engine.reset();
@@ -99,7 +104,7 @@ void VougeoderProcessor::updateEngineParams() noexcept
     e.sibilance = p.sib->load();
     e.modGainDb = p.modGain->load();
     e.gateDb = p.gate->load();
-    e.carrierSource = int (p.src->load());
+    e.carrierSource = forceInternalCarrier ? 0 : int (p.src->load());
     e.carrier.wave = int (p.wave->load());
     e.carrier.pulseWidth = p.pw->load();
     e.carrier.octave = int (p.oct->load());
@@ -174,12 +179,6 @@ void VougeoderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 {
     juce::ScopedNoDenormals noDenormals;
     lastProcessMs.store (juce::Time::getMillisecondCounter());
-    updateEngineParams();
-
-    int expected = switchApplied;
-    if (presetSwitch.compare_exchange_strong (expected, switchIdle))
-        engine.snapToParams();
-
     const int numSamples = buffer.getNumSamples();
 
     // Eingaenge zu Mono summieren, bevor der Ausgang (gleicher Puffer) ueberschrieben wird.
@@ -206,17 +205,49 @@ void VougeoderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         else mod = sumToMono (getBusBuffer (buffer, true, 0), modScratch);
     }
 
+    double bpm = 120.0, ppq = 0.0;
+    bool playing = false;
+    if (auto* head = getPlayHead())
+        if (const auto pos = head->getPosition())
+        {
+            if (const auto b = pos->getBpm()) bpm = juce::jlimit (20.0, 400.0, *b);
+            if (const auto q = pos->getPpqPosition()) { ppq = *q; playing = pos->getIsPlaying(); }
+        }
+
+    // ---- Vorschau-Pfad: echtes Signal erkennen (ca. -50 dBFS) und dann dauerhaft dabei bleiben
+    auto hasSignal = [numSamples] (const float* x)
+    {
+        if (x == nullptr) return false;
+        for (int i = 0; i < numSamples; ++i)
+            if (std::abs (x[i]) > 0.003f) return true;
+        return false;
+    };
+    sidechainSeen = sidechainSeen || hasSignal (mod);
+    trackAudioSeen = trackAudioSeen || (fx && hasSignal (car));
+    if (! fx)
+        for (const auto meta : midi)
+            if (meta.getMessage().isNoteOn()) { midiSeen = true; break; }
+
+    const int modSource = int (p.modSource->load()); // 0 Auto, 1 Sidechain, 2 Intern
+    const bool internalVoice = modSource == 2 || (modSource == 0 && ! sidechainSeen);
+    // Auto-Traeger: Instrument bis zur ersten Note als Drone, FX bis zum ersten Ton auf der Spur
+    const bool autoCarrier = modSource == 0 && (fx ? ! trackAudioSeen : ! midiSeen);
+    forceInternalCarrier = fx && autoCarrier;
+    if (internalVoice && (int) talkScratch.size() >= numSamples)
+    {
+        talk.setTempo (bpm);
+        for (int i = 0; i < numSamples; ++i) talkScratch[(size_t) i] = talk.process();
+        mod = talkScratch.data();
+    }
+
+    updateEngineParams();
+    int expected = switchApplied;
+    if (presetSwitch.compare_exchange_strong (expected, switchIdle))
+        engine.snapToParams();
+
     // LFO-Sync am Songtempo
     if (p.lfoSync->load() > 0.5f)
     {
-        double bpm = 120.0, ppq = 0.0;
-        bool playing = false;
-        if (auto* head = getPlayHead())
-            if (const auto pos = head->getPosition())
-            {
-                if (const auto b = pos->getBpm()) bpm = juce::jlimit (20.0, 400.0, *b);
-                if (const auto q = pos->getPpqPosition()) { ppq = *q; playing = pos->getIsPlaying(); }
-            }
         const int div = juce::jlimit (0, (int) std::size (swparams::lfoDivBeats) - 1, int (p.lfoDiv->load()));
         const double beats = swparams::lfoDivBeats[div];
         engine.setLfoRate (float (bpm / 60.0 / beats));
@@ -226,7 +257,7 @@ void VougeoderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         engine.setLfoRate (-1.0f);
 
     // Drone: Traeger klingt ohne MIDI auf einer festen Note
-    const bool droneOn = p.drone->load() > 0.5f;
+    const bool droneOn = p.drone->load() > 0.5f || autoCarrier;
     const int droneNote = int (p.droneNote->load());
     if (droneOn && droneNotePlaying != droneNote)
     {
@@ -257,6 +288,7 @@ void VougeoderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         }
     renderTo (numSamples);
 
+    processOutputStage (outL, outR, numSamples, internalVoice);
     applyPresetFade (outL, outR, numSamples);
     for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
         buffer.clear (ch, 0, numSamples);
@@ -268,6 +300,49 @@ void VougeoderProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     uiModLevel.store (engine.getModulatorLevel());
     uiLfo.store (engine.getLfoValue());
     uiCarrierActive.store (engine.isCarrierActive());
+    uiInternalVoice.store (internalVoice);
+    uiAutoCarrier.store (autoCarrier);
+}
+
+// ============================================================================ Ausgangsstufe
+void VougeoderProcessor::processOutputStage (float* l, float* r, int n, bool preview) noexcept
+{
+    constexpr float target = 0.12f;             // ~ -18 dBFS RMS fuer die Vorschau
+    constexpr float minGain = 0.125f, maxGain = 8.0f; // +-18 dB
+    constexpr float knee = 0.89f;               // -1 dBFS: darueber weich begrenzen
+    auto softLimit = [] (float x)
+    {
+        const float a = std::abs (x);
+        if (a <= knee) return x;
+        const float over = (a - knee) / (1.0f - knee);
+        return std::copysign (knee + (1.0f - knee) * sw::fastTanh (over), x);
+    };
+    // Schneller Pfad (Normalbetrieb): kein Pegelangleich aktiv -> nur Spitzen pruefen
+    if (! preview && std::abs (previewGain - 1.0f) < 1.0e-4f)
+    {
+        previewGain = 1.0f;
+        previewRms = 0.0f;
+        for (int i = 0; i < n; ++i)
+        {
+            if (std::abs (l[i]) > knee) l[i] = softLimit (l[i]);
+            if (r != nullptr && std::abs (r[i]) > knee) r[i] = softLimit (r[i]);
+        }
+        return;
+    }
+    for (int i = 0; i < n; ++i)
+    {
+        // Lauterer Kanal statt Mono-Summe: gespreizte Baender (L/R dekorreliert, oft ungleich laut)
+        // wuerden sich in der Summe ausloeschen bzw. den Pegel unterschaetzen
+        const float power = r != nullptr ? std::max (l[i] * l[i], r[i] * r[i]) : l[i] * l[i];
+        previewRms += previewRmsCoef * (power - previewRms);
+        const float wanted = preview && previewRms > 1.0e-8f
+                                 ? std::clamp (target / std::sqrt (previewRms), minGain, maxGain)
+                                 : 1.0f;
+        previewGain += previewGainCoef * (wanted - previewGain);
+        l[i] = softLimit (l[i] * previewGain);
+        if (r != nullptr) r[i] = softLimit (r[i] * previewGain);
+    }
+    previewRms = sw::killDenormal (previewRms);
 }
 
 // ============================================================================ Presetwechsel mit Blende

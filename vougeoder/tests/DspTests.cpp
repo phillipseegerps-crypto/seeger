@@ -1,6 +1,7 @@
 #include "TestHelpers.h"
 #include "dsp/FilterBank.h"
 #include "dsp/VocoderEngine.h"
+#include "dsp/TalkGenerator.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
@@ -367,4 +368,32 @@ TEST_CASE ("CPU: Vocoder-Last pro Instanz", "[cpu]")
     std::printf ("CPU pro Instanz (ein Kern): 10 Baender/1 Stimme %.2f %% | 20 Baender/8 Stimmen %.2f %%\n", b10, b20);
     CHECK (b20 / b10 < 4.0); // Skaliert mit Baendern/Stimmen, keine Ausreisser
     CHECK (b20 < 6.0);       // grobe Grenze, auch auf langsamen CI-Runnern
+}
+
+TEST_CASE ("Sprechstimme: hoerbar, Vokale wechseln im Takt, keine NaN", "[dsp][talk]")
+{
+    TalkGenerator t;
+    t.prepare (fs);
+    t.setTempo (120.0); // 2 Silben pro Sekunde
+    std::vector<float> x (96000);
+    for (auto& v : x) v = t.process();
+    CHECK (allFiniteNoDenormals (x));
+    CHECK (rms (x) > 0.02f);
+    float peak = 0.0f;
+    for (float v : x) peak = std::max (peak, std::abs (v));
+    CHECK (peak < 1.0f);
+
+    // Spektraler Schwerpunkt je Silbe: A (offen) und I (hell) unterscheiden sich deutlich
+    auto centroid = [&] (size_t from)
+    {
+        std::vector<float> seg (x.begin() + (long) from, x.begin() + (long) from + (1 << 13));
+        seg.resize (1 << 13);
+        const auto p = powerSpectrum (seg, 13);
+        double num = 0, den = 0;
+        for (size_t b = 1; b < p.size(); ++b) { num += double (b) * p[b]; den += p[b]; }
+        return float (num / den * fs / double (1 << 13));
+    };
+    const float a = centroid (2000), o = centroid (48000 + 2000); // Silbe 0 = A, Silbe 2 = O
+    INFO ("Schwerpunkt A " << a << " Hz, O " << o << " Hz");
+    CHECK (std::abs (a - o) > 150.0f);
 }
