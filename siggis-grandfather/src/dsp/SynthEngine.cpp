@@ -43,6 +43,16 @@ void SynthEngine::reset()
     if (os2x) os2x->reset();
     if (os4x) os4x->reset();
 
+    snapSmoothers();
+
+    numHeld = 0;
+    attValue = multValue = lastLfo = 0.0f;
+    lastAudio.fill (0.0f);
+    osIndex = pendingOsIndex = params.oversamplingIndex;
+}
+
+void SynthEngine::snapSmoothers() noexcept
+{
     cutoffLog2.reset (std::log2 (std::clamp (params.cutoff, 20.0f, 20000.0f)));
     hpLog2.reset (std::log2 (std::clamp (params.hpCutoff, 5.0f, 5000.0f)));
     resSm.reset (params.resonance);
@@ -61,11 +71,15 @@ void SynthEngine::reset()
     driveSm.reset (params.drive);
     revMixSm.reset (params.reverbMix);
     driveStage.setAmount (params.drive);
+}
 
-    numHeld = 0;
-    attValue = multValue = lastLfo = 0.0f;
-    lastAudio.fill (0.0f);
-    osIndex = pendingOsIndex = params.oversamplingIndex;
+void SynthEngine::snapToParams() noexcept
+{
+    // Nach einem Presetwechsel (Ausgang stumm): Hallfahne des alten Presets loeschen und Glaetter
+    // direkt auf die neuen Werte setzen. Filterzustaende, Huellkurve, Noten und Oszillatorphasen
+    // bleiben: ein geloeschter Filterzustand erzeugte beim Einblenden einen hochfrequenten Einschwinger.
+    reverb.reset();
+    snapSmoothers();
 }
 
 void SynthEngine::setParams (const EngineParams& p) noexcept

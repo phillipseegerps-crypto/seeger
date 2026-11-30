@@ -10,14 +10,15 @@
 #include <array>
 #include <atomic>
 
-class SiggisGrandfatherProcessor final : public juce::AudioProcessor
+class SiggisGrandfatherProcessor final : public juce::AudioProcessor,
+                                         private juce::AsyncUpdater
 {
 public:
     SiggisGrandfatherProcessor();
     ~SiggisGrandfatherProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
+    void releaseResources() override { prepared.store (false); }
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
@@ -52,6 +53,13 @@ public:
     void loadFactoryPreset (int index);
     bool saveUserPreset (const juce::File& file);
     bool loadUserPreset (const juce::File& file);
+
+    /** Klickfreier Presetwechsel fuer die GUI: Ausgang ~5 ms ausblenden, umschalten, einblenden.
+        Laeuft gerade kein Audio, wird sofort umgeschaltet. Nur Message-Thread. */
+    void requestFactoryPreset (int index);
+    bool requestUserPreset (const juce::File& file);
+    /** Wendet einen wartenden Presetwechsel sofort an, falls der Ausgang bereits stumm ist (Tests). */
+    void dispatchPendingPresetChange() { handleUpdateNowIfNeeded(); }
     static juce::File getUserPresetFolder();
     juce::String getPresetName() const;
 
@@ -77,6 +85,20 @@ public:
     void setUiScale (float s) { apvts.state.setProperty ("uiScale", juce::jlimit (1.0f, 2.0f, s), nullptr); }
 
 private:
+    void handleAsyncUpdate() override;
+    void requestPresetChange (std::function<void()> apply);
+    void applyPresetFade (float* l, float* r, int numSamples) noexcept;
+    bool isAudioRunning() const noexcept;
+
+    // Presetwechsel-Blende: Idle -> FadingOut (Audio) -> Muted (Audio, loest AsyncUpdate aus)
+    //                       -> Applied (Message-Thread) -> Einblenden (Audio) -> Idle
+    enum PresetSwitch : int { switchIdle, switchFadingOut, switchMuted, switchApplied };
+    std::atomic<int> presetSwitch { switchIdle };
+    std::function<void()> pendingPresetApply; // nur Message-Thread
+    float presetFadeGain = 1.0f, presetFadeStep = 1.0f / 240.0f; // nur Audio-Thread
+    std::atomic<juce::uint32> lastProcessMs { 0 };
+    std::atomic<bool> prepared { false };
+
     void updateEngineParams() noexcept;
     sg::Sequencer::Transport readTransport() const noexcept;
     void handleMidi (const juce::MidiMessage& m) noexcept;

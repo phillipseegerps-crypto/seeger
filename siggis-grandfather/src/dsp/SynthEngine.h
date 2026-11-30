@@ -65,6 +65,8 @@ public:
 
     void prepare (double sampleRate, int maximumBlockSize);
     void reset();
+    /** Loescht die Hallfahne und setzt alle Glaetter auf die aktuellen Parameter (Noten bleiben). */
+    void snapToParams() noexcept;
 
     void setParams (const EngineParams& p) noexcept;
     /** Kabelzustand (lock-frei, gehoert dem Processor). nullptr = nur Normalverbindungen. */
@@ -93,6 +95,7 @@ public:
     bool isUsingAudioRateModulation() const noexcept { return audioRateMod; }
 
 private:
+    void snapSmoothers() noexcept;
     /** Grundwerte + langsame Modulationsquellen eines Basis-Samples. */
     struct Frame
     {

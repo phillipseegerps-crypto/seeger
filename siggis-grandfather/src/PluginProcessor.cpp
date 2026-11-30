@@ -45,7 +45,7 @@ SiggisGrandfatherProcessor::SiggisGrandfatherProcessor()
     // Windows beim Prozessende ohne sauberes Entladen zu Exit-Code 1 (pluginval out-of-process).
 }
 
-SiggisGrandfatherProcessor::~SiggisGrandfatherProcessor() = default;
+SiggisGrandfatherProcessor::~SiggisGrandfatherProcessor() { cancelPendingUpdate(); }
 
 // ============================================================================ Audio
 void SiggisGrandfatherProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -58,6 +58,10 @@ void SiggisGrandfatherProcessor::prepareToPlay (double sampleRate, int samplesPe
     lastLatency = engine.getLatencySamples();
     engineLatency.store (lastLatency);
     setLatencySamples (lastLatency);
+
+    presetFadeStep = float (1.0 / (0.005 * sampleRate)); // 5 ms Blende
+    presetFadeGain = presetSwitch.load() == switchIdle ? 1.0f : 0.0f;
+    prepared.store (true);
 }
 
 bool SiggisGrandfatherProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -159,7 +163,14 @@ sg::Sequencer::Transport SiggisGrandfatherProcessor::readTransport() const noexc
 void SiggisGrandfatherProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+    lastProcessMs.store (juce::Time::getMillisecondCounter());
     updateEngineParams();
+
+    // Neues Preset wurde im stummen Zustand angewendet: Zustaende auf die neuen Werte setzen,
+    // danach blendet applyPresetFade wieder ein.
+    int expected = switchApplied;
+    if (presetSwitch.compare_exchange_strong (expected, switchIdle))
+        engine.snapToParams();
 
     const int numSamples = buffer.getNumSamples();
     const auto transport = readTransport();
@@ -211,6 +222,8 @@ void SiggisGrandfatherProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     if (pos < numSamples)
         renderTo (pos, numSamples);
 
+    applyPresetFade (outL, outR, numSamples);
+
     for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
         buffer.clear (ch, 0, numSamples);
 
@@ -221,6 +234,79 @@ void SiggisGrandfatherProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     uiEnvValue.store (engine.getEnvValue());
 
     engineLatency.store (engine.getLatencySamples());
+}
+
+void SiggisGrandfatherProcessor::applyPresetFade (float* l, float* r, int numSamples) noexcept
+{
+    const int state = presetSwitch.load();
+    if (state == switchIdle && presetFadeGain >= 1.0f)
+        return;
+
+    const bool fadeOut = state != switchIdle; // FadingOut/Muted/Applied: Richtung stumm
+    for (int i = 0; i < numSamples; ++i)
+    {
+        presetFadeGain = fadeOut ? std::max (0.0f, presetFadeGain - presetFadeStep)
+                                 : std::min (1.0f, presetFadeGain + presetFadeStep);
+        const float g = 0.5f - 0.5f * std::cos (sg::pi * presetFadeGain); // Raised-Cosine: Steigung 0 an beiden Enden
+        l[i] *= g;
+        if (r != nullptr) r[i] *= g;
+    }
+
+    int expected = switchFadingOut;
+    if (presetFadeGain <= 0.0f && presetSwitch.compare_exchange_strong (expected, switchMuted))
+        triggerAsyncUpdate();
+}
+
+bool SiggisGrandfatherProcessor::isAudioRunning() const noexcept
+{
+    return prepared.load() && juce::Time::getMillisecondCounter() - lastProcessMs.load() < 250;
+}
+
+void SiggisGrandfatherProcessor::requestPresetChange (std::function<void()> apply)
+{
+    if (! isAudioRunning())
+    {
+        pendingPresetApply = nullptr;
+        apply();
+        // Eine angefangene Blende loest sich beim naechsten Block selbst (Muted -> Async -> Applied).
+        return;
+    }
+    pendingPresetApply = std::move (apply);
+    int expected = switchIdle;
+    if (! presetSwitch.compare_exchange_strong (expected, switchFadingOut))
+    {
+        expected = switchApplied; // vorheriges Preset noch nicht eingeblendet: erneut ausblenden
+        presetSwitch.compare_exchange_strong (expected, switchFadingOut);
+    }
+}
+
+void SiggisGrandfatherProcessor::handleAsyncUpdate()
+{
+    if (presetSwitch.load() != switchMuted)
+        return;
+    if (auto apply = std::move (pendingPresetApply))
+    {
+        pendingPresetApply = nullptr;
+        apply();
+    }
+    presetSwitch.store (switchApplied);
+}
+
+void SiggisGrandfatherProcessor::requestFactoryPreset (int index)
+{
+    if (! juce::isPositiveAndBelow (index, getNumPrograms()))
+        return;
+    currentProgram = index; // Anzeige folgt sofort, Klang nach der Blende
+    requestPresetChange ([this, index] { loadFactoryPreset (index); });
+}
+
+bool SiggisGrandfatherProcessor::requestUserPreset (const juce::File& file)
+{
+    auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
+        return false;
+    requestPresetChange ([this, file] { loadUserPreset (file); });
+    return true;
 }
 
 // ============================================================================ Latenz (Message-Thread)

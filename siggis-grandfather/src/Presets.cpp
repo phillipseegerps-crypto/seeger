@@ -266,6 +266,126 @@ const std::vector<FactoryPreset>& factoryPresets()
         derive ("Self Osc Ping", "FX", "Deep Kick", { { vcf_res, 1.0f }, { vcf_cutoff, 900.0f }, { mix_osc1, 0.0f }, { vcf_env, 0.4f } }, {}, {},
                 { { Dst::VcfIn, Src::Gate, cableColours[4] } });
 
+        // ================================================================== Neue Kategorien (Lead, Atmo, Pluck, Stab)
+        // Eigene Archetypen, damit sich die Kategorien klanglich deutlich unterscheiden.
+        p.push_back ({ "Lead Mono", "Lead",
+            { { osc1_wave, 1 }, { osc1_oct, 3 }, { mix_osc1, 0.75f },
+              { osc2_wave, 1 }, { osc2_oct, 3 }, { osc2_fine, 6.0f }, { mix_osc2, 0.55f },
+              { vcf_cutoff, 1800.0f }, { vcf_res, 0.3f }, { vcf_env, 0.35f }, { vcf_keytrack, 0.7f },
+              { env_attack, 0.004f }, { env_decay, 0.5f }, { env_sustain, 0.7f }, { env_release, 0.25f },
+              { glide, 0.06f }, { env_retrig, 0 }, { lfo_rate, 5.2f }, { mod_pitch, 0.06f },
+              { drive, 0.3f }, { rev_mix, 0.22f }, { rev_decay, 0.55f }, { volume, -10.0f } }, {}, {}, {} });
+
+        p.push_back ({ "Lead Square", "Lead",
+            { { osc1_wave, 3 }, { osc1_oct, 3 }, { osc1_pw, 0.5f }, { mix_osc1, 0.8f },
+              { osc2_wave, 3 }, { osc2_oct, 2 }, { osc2_pw, 0.3f }, { mix_osc2, 0.35f },
+              { vcf_cutoff, 2400.0f }, { vcf_res, 0.15f }, { vcf_env, 0.2f }, { vcf_keytrack, 0.8f },
+              { env_attack, 0.002f }, { env_decay, 0.3f }, { env_sustain, 0.8f }, { env_release, 0.18f },
+              { drive, 0.2f }, { rev_mix, 0.18f }, { volume, -11.0f } }, {}, {},
+            { { Dst::Osc1Pw, Src::Lfo, cableColours[2] } } });
+
+        p.push_back ({ "Atmo Veil", "Atmo",
+            { { vca_env, 1.0f }, { osc1_wave, 1 }, { osc1_oct, 2 }, { mix_osc1, 0.6f },
+              { osc2_wave, 1 }, { osc2_oct, 2 }, { osc2_fine, -11.0f }, { mix_osc2, 0.6f }, { mix_noise, 0.05f },
+              { vcf_cutoff, 700.0f }, { vcf_res, 0.35f }, { vcf_env, 0.25f }, { vcf_keytrack, 0.5f },
+              { env_attack, 1.6f }, { env_decay, 2.5f }, { env_sustain, 0.8f }, { env_release, 3.5f },
+              { lfo_wave, 0 }, { lfo_rate, 0.12f }, { vcf_lfo, 0.25f },
+              { drive, 0.15f }, { rev_mix, 0.65f }, { rev_decay, 0.9f }, { rev_tone, 0.45f },
+              { hpf_cutoff, 60.0f }, { volume, -8.0f } }, {}, {}, {} });
+
+        p.push_back ({ "Pluck Wood", "Pluck",
+            { { osc1_wave, 0 }, { osc1_oct, 2 }, { mix_osc1, 0.8f },
+              { osc2_wave, 3 }, { osc2_oct, 3 }, { osc2_pw, 0.25f }, { mix_osc2, 0.3f },
+              { vcf_cutoff, 450.0f }, { vcf_res, 0.35f }, { vcf_env, 0.6f }, { vcf_keytrack, 0.9f },
+              { env_attack, 0.0005f }, { env_decay, 0.28f }, { env_sustain, 0.0f }, { env_release, 0.25f },
+              { drive, 0.2f }, { rev_mix, 0.25f }, { rev_decay, 0.5f }, { volume, -6.0f } }, {}, {}, {} });
+
+        p.push_back ({ "Stab Minor", "Stab",
+            { { osc1_wave, 1 }, { osc1_oct, 2 }, { mix_osc1, 0.7f },
+              { osc2_wave, 1 }, { osc2_oct, 2 }, { osc2_semi, 3 }, { mix_osc2, 0.7f },
+              { vcf_cutoff, 900.0f }, { vcf_res, 0.3f }, { vcf_env, 0.45f }, { vcf_keytrack, 0.6f },
+              { env_attack, 0.001f }, { env_decay, 0.22f }, { env_sustain, 0.0f }, { env_release, 0.35f },
+              { drive, 0.25f }, { rev_mix, 0.45f }, { rev_decay, 0.75f }, { rev_tone, 0.35f },
+              { hpf_cutoff, 120.0f }, { volume, -5.0f } }, {}, {}, {} });
+
+        // ---- Lead (+13)
+        derive ("Lead Glide", "Lead", "Lead Mono", { { glide, 0.22f } });
+        derive ("Lead Sync Scream", "Lead", "Lead Mono", { { osc_sync, 1 }, { osc1_oct, 4 }, { mod_pitch, 0.35f }, { mix_osc2, 0.0f } }, {}, {},
+                { { Dst::Osc1Pitch, Src::Env, cableColours[3] } });
+        derive ("Lead Hollow", "Lead", "Lead Square", { { osc1_pw, 0.18f }, { vcf_cutoff, 1500.0f }, { vcf_res, 0.35f } });
+        derive ("Lead Fifths", "Lead", "Lead Mono", { { osc2_semi, 7 }, { osc2_fine, 0.0f }, { mix_osc2, 0.5f } });
+        derive ("Lead Dark", "Lead", "Lead Mono", { { osc1_oct, 2 }, { osc2_oct, 2 }, { vcf_cutoff, 700.0f }, { vcf_res, 0.45f } });
+        derive ("Lead Whistle", "Lead", "Lead Square", { { osc1_wave, 0 }, { osc1_oct, 4 }, { mix_osc2, 0.0f }, { mod_pitch, 0.1f },
+                { vcf_cutoff, 5000.0f }, { rev_mix, 0.35f } });
+        derive ("Lead Saw Stack", "Lead", "Lead Mono", { { osc2_fine, 14.0f }, { mix_osc2, 0.75f }, { drive, 0.5f } });
+        derive ("Lead Delay Space", "Lead", "Lead Mono", { { rev_mix, 0.5f }, { rev_decay, 0.85f }, { rev_tone, 0.6f } });
+        derive ("Lead Resonant", "Lead", "Lead Mono", { { vcf_res, 0.7f }, { vcf_env, 0.5f }, { env_decay, 0.25f }, { env_sustain, 0.4f } });
+        derive ("Lead Noise Breath", "Lead", "Lead Square", { { mix_noise, 0.2f }, { env_attack, 0.05f }, { vcf_cutoff, 1200.0f } });
+        derive ("Lead Arp", "Lead", "Lead Mono", { { arp_mode, 1 }, { arp_oct, 2 }, { arp_rate, 2 }, { arp_gate, 0.55f } });
+        derive ("Lead Wobble", "Lead", "Lead Square", { { lfo_sync, 1 }, { lfo_div, 5 }, { vcf_lfo, 0.4f } });
+        derive ("Lead Gritty", "Lead", "Lead Mono", { { drive, 0.85f }, { vcf_cutoff, 1100.0f }, { volume, -3.0f } });
+
+        // ---- Atmo (+14)
+        derive ("Atmo Dust", "Atmo", "Atmo Veil", { { mix_noise, 0.35f }, { vcf_cutoff, 1400.0f }, { hpf_cutoff, 200.0f } });
+        derive ("Atmo Deep Space", "Atmo", "Atmo Veil", { { osc1_oct, 1 }, { osc2_oct, 1 }, { vcf_cutoff, 300.0f }, { rev_decay, 1.0f } });
+        derive ("Atmo Glass", "Atmo", "Atmo Veil", { { osc1_wave, 0 }, { osc2_wave, 0 }, { osc1_oct, 3 }, { osc2_oct, 3 }, { osc2_semi, 7 },
+                { vcf_cutoff, 3500.0f }, { rev_tone, 0.75f } });
+        derive ("Atmo Breathing", "Atmo", "Atmo Veil", { { lfo_rate, 0.3f }, { vcf_lfo, 0.5f }, { vcf_res, 0.5f } });
+        derive ("Atmo Choir Ish", "Atmo", "Atmo Veil", { { osc1_wave, 3 }, { osc1_pw, 0.3f }, { vcf_cutoff, 900.0f }, { vcf_res, 0.55f }, { volume, -4.0f } }, {}, {},
+                { { Dst::Osc1Pw, Src::Lfo, cableColours[2] } });
+        derive ("Atmo Fifth Field", "Atmo", "Atmo Veil", { { osc2_semi, 7 }, { osc2_fine, 4.0f } });
+        derive ("Atmo Minor Cloud", "Atmo", "Atmo Veil", { { osc2_semi, 3 }, { osc2_fine, 3.0f }, { rev_mix, 0.75f } });
+        derive ("Atmo Wind", "Atmo", "Atmo Veil", { { mix_osc1, 0.0f }, { mix_osc2, 0.0f }, { mix_noise, 0.9f }, { vcf_res, 0.75f },
+                { vcf_cutoff, 800.0f }, { lfo_wave, 4 }, { lfo_rate, 0.25f }, { vcf_lfo, 0.45f }, { volume, -2.0f } });
+        derive ("Atmo Drift Tape", "Atmo", "Atmo Veil", { { mod_pitch, 0.08f }, { lfo_rate, 0.4f }, { drive, 0.4f } });
+        derive ("Atmo Swell", "Atmo", "Atmo Veil", { { env_attack, 4.0f }, { vcf_env, 0.6f }, { env_decay, 4.0f } });
+        derive ("Atmo Cold", "Atmo", "Atmo Veil", { { hpf_cutoff, 350.0f }, { vcf_cutoff, 2200.0f }, { rev_tone, 0.8f } });
+        derive ("Atmo Pulse Pad", "Atmo", "Atmo Veil", { { lfo_sync, 1 }, { lfo_div, 5 }, { lfo_wave, 1 } }, {}, {},
+                { { Dst::VcaCv, Src::Lfo, cableColours[3] } });
+        derive ("Atmo Sub Bed", "Atmo", "Atmo Veil", { { osc1_oct, 1 }, { osc2_oct, 2 }, { osc1_wave, 0 }, { vcf_cutoff, 500.0f }, { volume, -4.0f } });
+        derive ("Atmo Shimmer", "Atmo", "Atmo Veil", { { osc2_oct, 4 }, { mix_osc2, 0.35f }, { rev_mix, 0.8f }, { rev_tone, 0.9f } });
+
+        // ---- Pluck (+14)
+        derive ("Pluck Bell", "Pluck", "Pluck Wood", { { osc2_semi, 7 }, { osc2_oct, 4 }, { vcf_cutoff, 2000.0f }, { env_decay, 0.6f },
+                { env_release, 0.6f }, { rev_mix, 0.4f } }, {}, {},
+                { { Dst::Osc1Pitch, Src::Osc2, cableColours[1] } });
+        derive ("Pluck Short", "Pluck", "Pluck Wood", { { env_decay, 0.12f }, { env_release, 0.1f } });
+        derive ("Pluck Long", "Pluck", "Pluck Wood", { { env_decay, 0.8f }, { env_release, 0.7f }, { rev_mix, 0.35f } });
+        derive ("Pluck Saw", "Pluck", "Pluck Wood", { { osc1_wave, 1 }, { vcf_cutoff, 600.0f }, { vcf_res, 0.4f } });
+        derive ("Pluck Marimba", "Pluck", "Pluck Wood", { { mix_osc2, 0.0f }, { osc1_oct, 3 }, { vcf_cutoff, 1500.0f }, { vcf_res, 0.1f },
+                { env_decay, 0.35f }, { mod_pitch, 0.08f } }, {}, {},
+                { { Dst::Osc1Pitch, Src::Env, cableColours[4] } });
+        derive ("Pluck Kalimba", "Pluck", "Pluck Wood", { { osc1_wave, 0 }, { osc2_wave, 0 }, { osc2_oct, 4 }, { mix_osc2, 0.25f },
+                { vcf_cutoff, 3000.0f }, { env_decay, 0.5f }, { rev_mix, 0.3f } });
+        derive ("Pluck Resonant", "Pluck", "Pluck Wood", { { vcf_res, 0.8f }, { vcf_cutoff, 300.0f }, { vcf_env, 0.7f } });
+        derive ("Pluck Dub", "Pluck", "Pluck Wood", { { rev_mix, 0.6f }, { rev_decay, 0.85f }, { hpf_cutoff, 150.0f } });
+        derive ("Pluck Seq", "Pluck", "Pluck Wood", { { arp_mode, 5 }, { arp_rate, 2 }, { arp_gate, 0.4f } }, pE, gHalf);
+        derive ("Pluck Arp Up", "Pluck", "Pluck Wood", { { arp_mode, 1 }, { arp_oct, 3 }, { arp_rate, 2 }, { arp_gate, 0.3f } });
+        derive ("Pluck Sync", "Pluck", "Pluck Wood", { { osc_sync, 1 }, { osc1_wave, 1 }, { osc1_oct, 3 }, { mod_pitch, 0.25f } }, {}, {},
+                { { Dst::Osc1Pitch, Src::Env, cableColours[0] } });
+        derive ("Pluck Velocity", "Pluck", "Pluck Wood", { { vcf_env, 0.2f } }, {}, {},
+                { { Dst::VcfMod1, Src::Vel, cableColours[4] } });
+        derive ("Pluck Noise Hit", "Pluck", "Pluck Wood", { { mix_noise, 0.3f }, { env_decay, 0.18f } });
+        derive ("Pluck Low", "Pluck", "Pluck Wood", { { osc1_oct, 1 }, { osc2_oct, 2 }, { vcf_cutoff, 250.0f } });
+
+        // ---- Stab (+14)
+        derive ("Stab Fifth", "Stab", "Stab Minor", { { osc2_semi, 7 } });
+        derive ("Stab Major", "Stab", "Stab Minor", { { osc2_semi, 4 } });
+        derive ("Stab Fourth", "Stab", "Stab Minor", { { osc2_semi, 5 } });
+        derive ("Stab Octave", "Stab", "Stab Minor", { { osc2_semi, 0 }, { osc2_oct, 3 } });
+        derive ("Stab Minor 7", "Stab", "Stab Minor", { { osc2_semi, 10 } });
+        derive ("Stab Dub Chord", "Stab", "Stab Minor", { { rev_mix, 0.65f }, { rev_decay, 0.9f }, { vcf_cutoff, 600.0f } });
+        derive ("Stab Short", "Stab", "Stab Minor", { { env_decay, 0.1f }, { env_release, 0.12f } });
+        derive ("Stab Filtered", "Stab", "Stab Minor", { { vcf_cutoff, 450.0f }, { vcf_res, 0.55f }, { vcf_env, 0.6f } });
+        derive ("Stab Bright", "Stab", "Stab Minor", { { vcf_cutoff, 2500.0f }, { vcf_env, 0.3f }, { hpf_cutoff, 250.0f } });
+        derive ("Stab Square Chord", "Stab", "Stab Minor", { { osc1_wave, 3 }, { osc2_wave, 3 }, { osc2_semi, 7 } });
+        derive ("Stab Offbeat Seq", "Stab", "Stab Minor", { { arp_mode, 5 }, { arp_rate, 1 }, { arp_gate, 0.35f } },
+                std::vector<int> (16, 0), gRide);
+        derive ("Stab Chord Seq", "Stab", "Stab Minor", { { arp_mode, 5 }, { arp_rate, 2 }, { arp_gate, 0.3f }, { seq_length, 12 } },
+                { 0, 0, 0, 5, 0, 0, 3, 0, 0, 7, 0, 0 }, gHalf);
+        derive ("Stab Drive", "Stab", "Stab Minor", { { drive, 0.75f }, { volume, 1.0f } });
+        derive ("Stab Wobble", "Stab", "Stab Minor", { { env_sustain, 0.5f }, { lfo_sync, 1 }, { lfo_div, 5 }, { vcf_lfo, 0.4f } });
+
         return p;
     }();
     return presets;

@@ -18,7 +18,7 @@ Eigengebrauch. Klangfokus: hypnotischer Low-End-Techno bei 137–144 BPM, also s
 | Arp/Seq | Up, Down, Up/Down, Random über 1–3 Oktaven. 16-Step-Sequencer (Pitch ±24, Gate, Länge, Swing, Gate-Länge, Legato), synchron zum Host |
 | Utilities | Attenuator (bipolar, invertiert auch), Mult (1 → 2) |
 | Oversampling | 1×/2×/4× umschaltbar. VCOs, Filter, VCA und Drive laufen im Oversampling |
-| Presets | Init + 99 Presets in 6 Kategorien (Sub-Bass 20, Rumble 15, Sequenz 25, Perkussion 15, Drone 12, FX 12), User-Presets als Datei |
+| Presets | Init + 159 Presets in 10 Kategorien (Sub-Bass 20, Rumble 15, Sequenz 25, Perkussion 15, Drone 12, FX 12, Lead 15, Atmo 15, Pluck 15, Stab 15), User-Presets als Datei. Presetwechsel im Plugin klickfrei (5 ms Aus-/Einblende), eine gehaltene Taste klingt weiter |
 | Bedienung | Shift-Drag = Feinjustage, Doppelklick = Default, Mausrad, Rechtsklick = MIDI-Learn. Skalierung 100–200 % |
 
 ### Patchbay
@@ -83,7 +83,7 @@ Die MSVC-Runtime ist statisch gelinkt. Auf dem Zielrechner wird kein VC++-Redist
 
 | Ziel | Zweck |
 |---|---|
-| `SgTests` | 52 Catch2-Tests: Frequenzgenauigkeit, Aliasing, Ladder-Cutoff/Selbstoszillation, ADSR, Glide/Legato, Patchbay/Matrix, Sequencer/Arp/Host-Sync, Drive, Federhall, State/Presets/MIDI-Learn, NaN/Denormal-Fuzzing, CPU-Benchmark (prüft Kosten relativ zu 1×, da CI-Runner unterschiedlich schnell sind; Absolutwerte werden ausgegeben) |
+| `SgTests` | 53 Catch2-Tests: Frequenzgenauigkeit, Aliasing, Ladder-Cutoff/Selbstoszillation, ADSR, Glide/Legato, Patchbay/Matrix, Sequencer/Arp/Host-Sync, Drive, Federhall, State/Presets/MIDI-Learn, klickfreier Presetwechsel, NaN/Denormal-Fuzzing, CPU-Benchmark (prüft Kosten relativ zu 1×, da CI-Runner unterschiedlich schnell sind; Absolutwerte werden ausgegeben) |
 | `SgLoadTest <plugin.vst3> 16 10 128` | lädt die gebaute VST3 16× wie eine DAW, mit simuliertem Transport und je einem anderen Preset, misst die Last |
 | `SgRender panel.png [skalierung] [preset]` | rendert das Panel offscreen als PNG |
 | `SgRender --demo out.flac [bpm] [s]` | rendert alle Presets als Hörprobe |
@@ -117,6 +117,7 @@ Unter Linux lassen sich alle Tests auch headless bauen (`cmake -B build -G Ninja
 - **Ableton:** Praxistest durch den Nutzer im Studio (29.11.2026). Kein automatisierter Ableton-Test in der CI; bei neuen Builds die Checkliste erneut durchgehen.
 - **Monophon** by design. Kein MPE, kein Poly-Modus.
 - **MIDI-Learn** gibt es für alle Regler, nicht für Kabel. Ein CC steuert genau einen Parameter.
+- **Presetwechsel über den Host** (Programmwechsel aus der DAW) schaltet sofort um, ohne Blende. Klickfrei ist der Wechsel über den Preset-Browser im Plugin.
 - Der **Sequencer** spielt nur bei gehaltener Taste, bewusst so: Das Pattern wird von der Taste transponiert.
 - Die **Kabelfarbe** ist pro Eingang gespeichert. Ausgänge können beliebig viele Kabel treiben, Eingänge nehmen genau eines.
 - **Plattform:** Nur Windows/VST3 ist das Ziel. Linux baut mit (Tests), macOS/AU ist ungetestet.

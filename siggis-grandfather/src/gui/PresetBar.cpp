@@ -86,7 +86,7 @@ void PresetBar::mouseDown (const juce::MouseEvent& e)
 void PresetBar::step (int delta)
 {
     const int n = processor.getNumPrograms();
-    processor.setCurrentProgram ((processor.getCurrentProgram() + delta + n) % n);
+    processor.requestFactoryPreset ((processor.getCurrentProgram() + delta + n) % n);
     repaint();
 }
 
@@ -131,8 +131,8 @@ void PresetBar::showPresetMenu()
     {
         if (safe == nullptr || r == 0) return;
         auto& self = *safe;
-        if (r >= 1 && r < 1000)          self.processor.setCurrentProgram (r - 1);
-        else if (r >= 1000 && r < 2000)  self.processor.loadUserPreset (files[r - 1000]);
+        if (r >= 1 && r < 1000)          self.processor.requestFactoryPreset (r - 1);
+        else if (r >= 1000 && r < 2000)  self.processor.requestUserPreset (files[r - 1000]);
         else if (r == 2000)              self.saveAs();
         else if (r == 2001)              SiggisGrandfatherProcessor::getUserPresetFolder().startAsProcess();
         self.repaint();

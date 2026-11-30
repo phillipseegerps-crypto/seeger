@@ -151,6 +151,13 @@ void PanelContent::updateIndicators()
 
     patchbay->refreshIfChanged();
 
+    // Presetwechsel mit Blende wird verzoegert angewendet: Namen nachziehen
+    if (const auto name = processor.getPresetName(); name != shownPresetName)
+    {
+        shownPresetName = name;
+        presetBar.repaint();
+    }
+
     const int step = processor.uiSeqStep.load();
     for (int i = 0; i < pid::numSteps; ++i)
         gateButtons[(size_t) i]->setHighlight (i == step);

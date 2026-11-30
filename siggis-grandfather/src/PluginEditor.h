@@ -19,6 +19,7 @@ public:
 
     PanelBackground background;
     PresetBar presetBar;
+    juce::String shownPresetName;
 
 private:
     Knob& knob (const juce::String& id, const juce::String& label, Knob::Style s, float d,

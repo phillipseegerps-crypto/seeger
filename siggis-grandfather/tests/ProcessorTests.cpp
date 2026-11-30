@@ -63,9 +63,9 @@ TEST_CASE ("Presets: Init + 99 Presets mit gueltigen Werten", "[presets]")
     runtime();
     SiggisGrandfatherProcessor proc;
     const auto& all = sgpresets::factoryPresets();
-    REQUIRE (all.size() == 100);
+    REQUIRE (all.size() == 160);
     CHECK (all[0].name == "Init");
-    CHECK (proc.getNumPrograms() == 100);
+    CHECK (proc.getNumPrograms() == 160);
 
     std::set<juce::String> names, categories;
     for (const auto& p : all)
@@ -82,7 +82,7 @@ TEST_CASE ("Presets: Init + 99 Presets mit gueltigen Werten", "[presets]")
             CHECK (value <= range.end);
         }
     }
-    for (const char* c : { "Sub-Bass", "Rumble", "Sequenz", "Perkussion", "Drone", "FX" })
+    for (const char* c : { "Sub-Bass", "Rumble", "Sequenz", "Perkussion", "Drone", "FX", "Lead", "Atmo", "Pluck", "Stab" })
         CHECK (categories.count (c) == 1);
 }
 
@@ -345,5 +345,106 @@ TEST_CASE ("Processor: alle Factory-Presets klingen ohne NaN", "[processor][pres
         float peak = 0.0f;
         for (float v : out) peak = std::max (peak, std::abs (v));
         CHECK (peak < 2.0f);
+        CHECK (peak > 0.03f); // hoerbar (ueber -30 dBFS)
+    }
+}
+
+TEST_CASE ("Presets: GUI-Wechsel blendet klickfrei um, gehaltene Note klingt weiter", "[presets][click]")
+{
+    runtime();
+    SiggisGrandfatherProcessor proc;
+    auto find = [&] (const char* name)
+    {
+        for (int i = 0; i < proc.getNumPrograms(); ++i)
+            if (proc.getProgramName (i) == name) return i;
+        return -1;
+    };
+    const int from = find ("Warm Sub"), to = find ("Saw Sub");
+    REQUIRE (from > 0);
+    REQUIRE (to > 0);
+
+    // Ohne laufendes Audio: sofortiger Wechsel
+    proc.requestFactoryPreset (from);
+    CHECK (proc.getPresetName() == "Warm Sub");
+
+    proc.setPlayConfigDetails (0, 2, 48000.0, 256);
+    proc.prepareToPlay (48000.0, 256);
+    juce::AudioBuffer<float> buf (2, 256);
+    std::vector<float> out;
+    auto block = [&] (bool noteOn)
+    {
+        juce::MidiBuffer midi;
+        if (noteOn) midi.addEvent (juce::MidiMessage::noteOn (1, 36, 0.9f), 0);
+        proc.processBlock (buf, midi);
+        out.insert (out.end(), buf.getReadPointer (0), buf.getReadPointer (0) + 256);
+    };
+    block (true);
+    for (int b = 0; b < 40; ++b) block (false);
+    const size_t switchAt = out.size();
+
+    // Laufendes Audio: Wechsel wird erst nach dem Ausblenden angewendet
+    proc.requestFactoryPreset (to);
+    CHECK (proc.getCurrentProgram() == to);
+    CHECK (proc.getPresetName() == "Warm Sub");
+    int blocksUntilApplied = 0;
+    while (proc.getPresetName() != "Saw Sub" && blocksUntilApplied < 20)
+    {
+        block (false);
+        proc.dispatchPendingPresetChange();
+        ++blocksUntilApplied;
+    }
+    CHECK (proc.getPresetName() == "Saw Sub");
+    CHECK (blocksUntilApplied <= 3); // 5 ms Blende = 240 Samples
+    for (int b = 0; b < 40; ++b) block (false);
+
+    // Vor dem Wechsel laut, dazwischen ein stummer Punkt, danach wieder laut
+    auto windowRms = [&] (size_t from, size_t n) { return sgtest::rms (std::vector<float> (out.begin() + (long) from, out.begin() + (long) (from + n))); };
+    const float before = windowRms (switchAt - 4096, 4096);
+    float quietest = 1.0f;
+    for (size_t i = switchAt; i + 32 < switchAt + 256 * 4; i += 16)
+        quietest = std::min (quietest, windowRms (i, 32));
+    const float after = windowRms (out.size() - 4096, 4096);
+    INFO ("RMS vorher " << before << ", Minimum " << quietest << ", nachher " << after);
+    CHECK (before > 0.02f);
+    CHECK (quietest < before * 0.01f); // Umschaltung passiert im Stummen
+    CHECK (after > 0.02f);             // gehaltene Taste klingt mit dem neuen Preset weiter
+
+    // Ein Klick ist ein Knick/Sprung im Verlauf: groesste zweite Differenz waehrend der Blende
+    // darf nicht ueber der des Normalbetriebs liegen (Saw Sub hat selbst Saegezahn-Spruenge).
+    auto maxKink = [&] (size_t a, size_t b)
+    {
+        float m = 0.0f;
+        for (size_t i = a + 2; i < b; ++i) m = std::max (m, std::abs (out[i] - 2.0f * out[i - 1] + out[i - 2]));
+        return m;
+    };
+    const float normal = std::max (maxKink (switchAt - 4096, switchAt), maxKink (out.size() - 4096, out.size()));
+    const float during = maxKink (switchAt, switchAt + 256 * (size_t) (blocksUntilApplied + 2));
+    INFO ("max. Knick normal " << normal << ", waehrend Wechsel " << during);
+    CHECK (during <= normal * 2.0f); // Restknick liegt bei ca. -90 dBFS
+
+    // Gegenprobe: harter Wechsel ohne Blende erzeugt einen deutlich groesseren Knick
+    out.clear();
+    proc.setCurrentProgram (from);
+    for (int b = 0; b < 40; ++b) block (b == 0);
+    const size_t hardAt = out.size();
+    proc.setCurrentProgram (to);
+    for (int b = 0; b < 4; ++b) block (false);
+    const float hard = maxKink (hardAt - 2, hardAt + 1024);
+    INFO ("harter Wechsel: Knick " << hard);
+    CHECK (hard > during * 5.0f);
+}
+
+TEST_CASE ("Messung: Lautheit aller Presets (nur manuell)", "[.loudness]")
+{
+    runtime();
+    for (int i = 0; i < (int) sgpresets::factoryPresets().size(); ++i)
+    {
+        SiggisGrandfatherProcessor proc;
+        proc.setCurrentProgram (i);
+        const auto out = renderNote (proc, 48, 120);
+        float peak = 0.0f;
+        for (float v : out) peak = std::max (peak, std::abs (v));
+        std::printf ("%-12s %-20s RMS %6.1f dB  Peak %6.1f dB\n", sgpresets::factoryPresets()[(size_t) i].category.toRawUTF8(),
+                     proc.getProgramName (i).toRawUTF8(), sgtest::toDb (sgtest::rms (out)), sgtest::toDb (peak));
     }
 }
